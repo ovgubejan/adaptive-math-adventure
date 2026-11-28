@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+﻿import 'package:flutter/foundation.dart';
 import 'package:provider/provider.dart';
 import 'package:provider/single_child_widget.dart';
 
@@ -9,16 +9,16 @@ import 'data/local_family_repositories.dart';
 import 'family_config.dart';
 import 'navigation/family_navigation.dart';
 
-/// Ebeveyn modülünün uygulamaya bağlandığı TEK nokta.
+/// Ebeveyn modÃ¼lÃ¼nÃ¼n uygulamaya baÄŸlandÄ±ÄŸÄ± TEK nokta.
 ///
-/// `main.dart` yalnızca şunu yapar:
+/// `main.dart` yalnÄ±zca ÅŸunu yapar:
 ///
 /// ```dart
 /// final family = FamilyModule.local();
-/// ... providers: [ ...diğerleri, ...family.providers ]
+/// ... providers: [ ...diÄŸerleri, ...family.providers ]
 /// ```
 ///
-/// Modülün geri kalanı `lib/family/` altındadır. Ayrıntı ve kurallar:
+/// ModÃ¼lÃ¼n geri kalanÄ± `lib/family/` altÄ±ndadÄ±r. AyrÄ±ntÄ± ve kurallar:
 /// docs/ebeveyn-modulu/EBEVEYN_MODULU.md
 class FamilyModule {
   final FamilyController controller;
@@ -29,37 +29,43 @@ class FamilyModule {
   FamilyModule._(this.controller, this._preferences, this._registry)
     : navigation = FamilyNavigation(controller);
 
-  /// Geliştirici modu yalnızca debug derlemede ve
-  /// `--dart-define=FAMILY_DEV_MODE=true` verildiğinde açılır. Yayın
-  /// (release) derlemesinde bu ifade derleme zamanında `false` olur.
+  /// GeliÅŸtirici modu yalnÄ±zca debug derlemede ve
+  /// `--dart-define=FAMILY_DEV_MODE=true` verildiÄŸinde aÃ§Ä±lÄ±r. YayÄ±n
+  /// (release) derlemesinde bu ifade derleme zamanÄ±nda `false` olur.
   static bool get devModeEnabled => kDebugMode && FamilyConfig.devModeRequested;
 
-  /// Çocuğa ait veri tutan yerel modüllerin listesi.
+  /// Ã‡ocuÄŸa ait veri tutan yerel modÃ¼llerin listesi.
   ///
-  /// OYUN/SEVİYE EKİBİ İÇİN: Çocuk hakkında yeni bir yerel veri saklamaya
-  /// başladığınızda buraya bir satır ekleyin. `test/family/` altındaki
-  /// depolama denetimi testi, kayıtsız anahtarları yakalamak için vardır.
+  /// OYUN/SEVÄ°YE EKÄ°BÄ° Ä°Ã‡Ä°N: Ã‡ocuk hakkÄ±nda yeni bir yerel veri saklamaya
+  /// baÅŸladÄ±ÄŸÄ±nÄ±zda buraya bir satÄ±r ekleyin. `test/family/` altÄ±ndaki
+  /// depolama denetimi testi, kayÄ±tsÄ±z anahtarlarÄ± yakalamak iÃ§in vardÄ±r.
   static List<ChildDataModule> defaultChildDataModules(KeyValueStore store) => [
     StorageKeysDataModule(
       id: 'sessionResults',
-      displayName: 'Oturum geçmişi',
-      // LocalSessionResultPersistence'ın depolama anahtarı.
+      displayName: 'Oturum geÃ§miÅŸi',
+      // LocalSessionResultPersistence'Ä±n depolama anahtarÄ±.
       keys: {'adaptiveMathAdventure.sessionResults.v1'},
       store: store,
     ),
     StorageKeysDataModule(
       id: 'adaptiveProgress',
-      displayName: 'Öğrenme ilerlemesi',
-      // LocalAdaptiveProgressRepository'nin depolama anahtarı.
+      displayName: 'Ã–ÄŸrenme ilerlemesi',
+      // LocalAdaptiveProgressRepository'nin depolama anahtarÄ±.
       keys: {'adaptiveMathAdventure.learningProgress.v1'},
+      store: store,
+    ),
+    StorageKeysDataModule(
+      id: 'screenTime',
+      displayName: 'Ekran süresi',
+      keys: {'adaptiveMathAdventure.screenTime.v1'},
       store: store,
     ),
   ];
 
-  /// Cihazda yerel depolarla çalışan modül.
+  /// Cihazda yerel depolarla Ã§alÄ±ÅŸan modÃ¼l.
   ///
   /// [preferences] genel yerel depo (shared_preferences), [secureStore] PIN
-  /// özeti için güvenli depodur. Testler bellek içi depo verebilir.
+  /// Ã¶zeti iÃ§in gÃ¼venli depodur. Testler bellek iÃ§i depo verebilir.
   factory FamilyModule.local({
     KeyValueStore? preferences,
     KeyValueStore? secureStore,
@@ -86,15 +92,15 @@ class FamilyModule {
     return FamilyModule._(controller, prefs, registry);
   }
 
-  /// `MultiProvider` listesine eklenecek sağlayıcılar. Denetleyiciyi
-  /// oluşturur ve kayıtlı durumu yüklemeye başlar.
+  /// `MultiProvider` listesine eklenecek saÄŸlayÄ±cÄ±lar. Denetleyiciyi
+  /// oluÅŸturur ve kayÄ±tlÄ± durumu yÃ¼klemeye baÅŸlar.
   List<SingleChildWidget> get providers => [
     ChangeNotifierProvider<FamilyController>.value(value: controller),
     Provider<FamilyNavigation>.value(value: navigation),
   ];
 
-  /// Kayıtlı durumu yükler. `main.dart` bunu beklemeden çağırır; yükleme
-  /// bitene kadar yönlendirici açılış ekranını gösterir.
+  /// KayÄ±tlÄ± durumu yÃ¼kler. `main.dart` bunu beklemeden Ã§aÄŸÄ±rÄ±r; yÃ¼kleme
+  /// bitene kadar yÃ¶nlendirici aÃ§Ä±lÄ±ÅŸ ekranÄ±nÄ± gÃ¶sterir.
   Future<void> start() async {
     await controller.load();
     if (!kDebugMode) return;
@@ -102,19 +108,19 @@ class FamilyModule {
       final unknown = await unregisteredStorageKeys(_preferences, _registry);
       if (unknown.isNotEmpty) {
         debugPrint(
-          '[family] UYARI: Kayıtlı olmayan yerel depolama anahtarları: '
-          '$unknown. Çocuğa ait veri içeriyorlarsa '
+          '[family] UYARI: KayÄ±tlÄ± olmayan yerel depolama anahtarlarÄ±: '
+          '$unknown. Ã‡ocuÄŸa ait veri iÃ§eriyorlarsa '
           'FamilyModule.defaultChildDataModules listesine ekleyin '
           '(docs/ebeveyn-modulu/OYUN_EKIBI_KILAVUZU.md).',
         );
       }
     } catch (error) {
-      debugPrint('[family] Depolama denetimi yapılamadı: $error');
+      debugPrint('[family] Depolama denetimi yapÄ±lamadÄ±: $error');
     }
   }
 
-  /// Ne ebeveyn modülüne ne de kayıtlı bir veri modülüne ait olan yerel
-  /// depolama anahtarları. Boş olması beklenir.
+  /// Ne ebeveyn modÃ¼lÃ¼ne ne de kayÄ±tlÄ± bir veri modÃ¼lÃ¼ne ait olan yerel
+  /// depolama anahtarlarÄ±. BoÅŸ olmasÄ± beklenir.
   static Future<Set<String>> unregisteredStorageKeys(
     KeyValueStore preferences,
     ChildDataRegistry registry,
@@ -127,9 +133,9 @@ class FamilyModule {
     };
   }
 
-  /// "Her şeyi sil": uygulamanın yerel deposunda kalan HER anahtarı siler
-  /// (kayıtsız modüllerin verisi dahil). Yalnızca [keepTrash] doğruysa
-  /// Silinenler kaydı korunur.
+  /// "Her ÅŸeyi sil": uygulamanÄ±n yerel deposunda kalan HER anahtarÄ± siler
+  /// (kayÄ±tsÄ±z modÃ¼llerin verisi dahil). YalnÄ±zca [keepTrash] doÄŸruysa
+  /// Silinenler kaydÄ± korunur.
   static Future<void> _wipeLocalStorage(
     KeyValueStore preferences,
     KeyValueStore secure, {
@@ -144,3 +150,4 @@ class FamilyModule {
     }
   }
 }
+
