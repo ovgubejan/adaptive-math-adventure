@@ -31,8 +31,8 @@ class _UnsupportedQuestions extends QuestionRepository {
     (index) => MathQuestion(
       id: 'unsupported-$index',
       levelId: 'level-01',
-      activityType: ActivityType.matching,
-      skillTag: 'matching',
+      activityType: ActivityType.patterns,
+      skillTag: 'patterns',
       difficulty: 1,
       data: const {
         'prompt': 'Match these',

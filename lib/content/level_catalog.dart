@@ -25,7 +25,7 @@ class LevelCatalog {
       number: 2,
       learningTopic: 'Sayma',
       learningObjective: 'Nesneleri say.',
-      availableActivityTypes: [ActivityType.counting],
+      availableActivityTypes: [ActivityType.counting, ActivityType.matching],
       questionSetReference: 'counting-level-2',
       unlockAfterLevelId: 'level-01',
       isImplemented: true,

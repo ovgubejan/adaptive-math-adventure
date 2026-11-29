@@ -4,7 +4,7 @@ import '../content/level_catalog.dart';
 import '../content/question_repository.dart';
 import '../domain/adaptive_assessment.dart';
 import '../domain/activity_answer.dart';
-import '../domain/activity_content.dart';
+import '../content/activity_validation.dart';
 import '../domain/math_question.dart';
 import '../domain/session_result.dart';
 import '../persistence/session_result_persistence.dart';
@@ -139,7 +139,7 @@ class SessionController extends ChangeNotifier {
             'Question ${question.id} does not belong to $levelId.',
           );
         }
-        ActivityContent.fromQuestion(question);
+        validateActivityQuestion(question);
       }
     } on FormatException catch (error) {
       _fail(error.message);

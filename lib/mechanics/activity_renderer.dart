@@ -1,13 +1,14 @@
 import 'package:flutter/widgets.dart';
 
 import '../domain/activity_answer.dart';
-import '../domain/activity_content.dart';
+import '../content/activity_validation.dart';
 import '../domain/activity_type.dart';
 import '../domain/math_question.dart';
 import '../presentation/counting_theme.dart';
 import 'counting_activity.dart';
 import 'drag_drop_activity.dart';
 import 'multiple_choice_activity.dart';
+import 'matching_activity.dart';
 
 class ActivityRenderer extends StatelessWidget {
   final MathQuestion question;
@@ -25,7 +26,7 @@ class ActivityRenderer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    ActivityContent.fromQuestion(question);
+    validateActivityQuestion(question);
     return switch (question.activityType) {
       ActivityType.counting => CountingActivity(
         key: ValueKey(question.id),
@@ -42,6 +43,13 @@ class ActivityRenderer extends StatelessWidget {
         answerLocked: answerLocked,
       ),
       ActivityType.dragAndDrop => DragDropActivity(
+        key: ValueKey(question.id),
+        question: question,
+        theme: theme,
+        onAnswer: onAnswer,
+        answerLocked: answerLocked,
+      ),
+      ActivityType.matching => MatchingActivity(
         key: ValueKey(question.id),
         question: question,
         theme: theme,

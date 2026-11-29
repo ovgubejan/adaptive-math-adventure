@@ -200,6 +200,30 @@ class QuestionRepository {
   ]);
 
   static final _levelTwoQuestions = List<MathQuestion>.unmodifiable([
+    for (var difficulty = 1; difficulty <= 3; difficulty++)
+      MathQuestion(
+        id: 'level-02-match-$difficulty',
+        levelId: 'level-02',
+        activityType: ActivityType.matching,
+        skillTag: 'counting-sets',
+        difficulty: difficulty,
+        correctAnswer: 0,
+        data: const {
+          'prompt': 'Say\u0131larla nesneleri e\u015fle\u015ftir.',
+          'leftCards': [
+            {'id': 'number_2', 'label': '2'},
+            {'id': 'number_3', 'label': '3'},
+          ],
+          'rightCards': [
+            {'id': 'apples_2', 'visual': 'apple', 'quantity': 2},
+            {'id': 'bananas_3', 'visual': 'banana', 'quantity': 3},
+          ],
+          'correctPairs': [
+            {'leftId': 'number_2', 'rightId': 'apples_2'},
+            {'leftId': 'number_3', 'rightId': 'bananas_3'},
+          ],
+        },
+      ),
     for (var i = 0; i < 12; i++)
       MathQuestion(
         id: 'level-02-count-${i + 1}',

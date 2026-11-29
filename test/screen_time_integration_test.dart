@@ -1,3 +1,5 @@
+import 'package:adaptive_math_adventure/progress/child_data_gate.dart';
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:adaptive_math_adventure/app.dart';
@@ -53,6 +55,31 @@ void main() {
       other.dispose();
     },
   );
+  test('reset invalidates a queued screen time write', () async {
+    final store = InMemoryKeyValueStore();
+    final gate = ChildDataGate();
+    final repository = LocalScreenTimeRepository(store: store, gate: gate);
+    final entered = Completer<void>();
+    final release = Completer<void>();
+    final holding = gate.run(() async {
+      entered.complete();
+      await release.future;
+    });
+    await entered.future;
+    final staleWrite = repository.saveUsedTime(
+      'child',
+      DateTime(2026, 1, 1),
+      const Duration(minutes: 5),
+    );
+    final reset = gate.invalidateAndRun(() async {});
+    release.complete();
+    await Future.wait([holding, staleWrite, reset]);
+    expect(
+      await repository.loadUsedTime('child', DateTime(2026, 1, 1)),
+      Duration.zero,
+    );
+  });
+
   testWidgets('child screen locks and parent can grant extra time', (
     tester,
   ) async {

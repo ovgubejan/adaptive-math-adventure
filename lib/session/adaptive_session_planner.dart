@@ -1,6 +1,6 @@
 import 'dart:math';
 
-import '../domain/activity_content.dart';
+import '../content/activity_validation.dart';
 import '../domain/adaptive_assessment.dart';
 import '../domain/level_definition.dart';
 import '../domain/math_question.dart';
@@ -83,7 +83,7 @@ class AdaptiveSessionPlanner {
         );
       }
       try {
-        ActivityContent.fromQuestion(question);
+        validateActivityQuestion(question);
       } on FormatException catch (error) {
         throw SessionPlanningException(
           'Question ${question.id} is invalid: ${error.message}',
