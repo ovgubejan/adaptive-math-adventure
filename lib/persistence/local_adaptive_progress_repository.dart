@@ -9,14 +9,20 @@ class LocalAdaptiveProgressRepository implements AdaptiveProgressRepository {
   static const _storageKey = 'adaptiveMathAdventure.learningProgress.v1';
 
   final Future<SharedPreferences> _preferences;
+  final String? childId;
+  String get _key => childId == null
+      ? _storageKey
+      : "$_storageKey.${base64Url.encode(utf8.encode(childId!))}";
 
-  LocalAdaptiveProgressRepository({Future<SharedPreferences>? preferences})
-    : _preferences = preferences ?? SharedPreferences.getInstance();
+  LocalAdaptiveProgressRepository({
+    Future<SharedPreferences>? preferences,
+    this.childId,
+  }) : _preferences = preferences ?? SharedPreferences.getInstance();
 
   @override
   Future<List<AdaptiveProgressState>> loadAll() async {
     final preferences = await _preferences;
-    final encoded = preferences.getString(_storageKey);
+    final encoded = preferences.getString(_key);
     if (encoded == null) return const [];
     final states = jsonDecode(encoded) as List<dynamic>;
     return states
@@ -37,7 +43,7 @@ class LocalAdaptiveProgressRepository implements AdaptiveProgressRepository {
       ...states.where((item) => item.levelId != state.levelId),
     ];
     final saved = await preferences.setString(
-      _storageKey,
+      _key,
       jsonEncode(updated.map((item) => item.toJson()).toList()),
     );
     if (!saved) {

@@ -11,6 +11,7 @@ import '../persistence/session_result_persistence.dart';
 import '../persistence/adaptive_progress_repository.dart';
 import '../persistence/memory_adaptive_progress_repository.dart';
 import '../progress/level_progression_service.dart';
+import '../progress/child_data_gate.dart';
 
 enum SessionStatus { idle, loading, active, completed, failed }
 
@@ -21,6 +22,8 @@ class SessionController extends ChangeNotifier {
   final AdaptiveAssessmentEngine _assessmentEngine;
   final DateTime Function() _clock;
   final LevelProgressionService? _progression;
+  final ChildDataGate? dataGate;
+  int? _sessionGeneration;
   String? _progressionError;
 
   SessionStatus _status = SessionStatus.idle;
@@ -46,6 +49,7 @@ class SessionController extends ChangeNotifier {
     this._assessmentEngine = const AdaptiveAssessmentEngine(),
     DateTime Function()? clock,
     this._progression,
+    this.dataGate,
   }) : _adaptiveProgressRepository =
            adaptiveProgressRepository ?? MemoryAdaptiveProgressRepository(),
        _clock = clock ?? DateTime.now;
@@ -142,14 +146,25 @@ class SessionController extends ChangeNotifier {
       return;
     }
 
+    final startGeneration = dataGate?.generation;
     if (levelId != 'activity-demo' && _progression != null) {
       try {
-        await _progression.start(levelId);
+        if (dataGate == null) {
+          await _progression.start(levelId);
+        } else {
+          await dataGate!.run(() async {
+            if (dataGate!.generation != startGeneration) {
+              throw StateError('Session was invalidated by a data reset.');
+            }
+            await _progression.start(levelId);
+          });
+        }
       } catch (error) {
         _fail('Could not save level progress: $error');
         return;
       }
     }
+    _sessionGeneration = startGeneration;
     _levelId = levelId;
     _questions = List.unmodifiable(questions);
     _attempts
@@ -237,6 +252,19 @@ class SessionController extends ChangeNotifier {
   }
 
   Future<void> retryFinalization() async {
+    final gate = dataGate;
+    if (gate == null) return _retryFinalization();
+    await gate.run(() async {
+      if (_sessionGeneration != gate.generation) {
+        _persistenceError = 'This session was invalidated by a data reset.';
+        notifyListeners();
+        return;
+      }
+      await _retryFinalization();
+    });
+  }
+
+  Future<void> _retryFinalization() async {
     final result = _result;
     if (result == null) return;
     _persistenceError = null;

@@ -1,7 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
-
 import 'app.dart';
+import 'family/family_module.dart';
+import 'family/data/child_data_module.dart';
+import 'family/data/key_value_store.dart';
+import 'progress/child_data_gate.dart';
 import 'persistence/adaptive_progress_repository.dart';
 import 'persistence/local_adaptive_progress_repository.dart';
 import 'persistence/local_session_result_persistence.dart';
@@ -12,34 +15,108 @@ import 'persistence/local_level_progress_repository.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  final persistence = LocalSessionResultPersistence();
-  final adaptiveProgress = LocalAdaptiveProgressRepository();
-  // Stable prototype identity until the family module supplies a real ID.
-  final progression = LevelProgressionService(
-    childId: 'temporary-child',
-    allowUnscopedRecovery: true,
-    repository: LocalLevelProgressRepository(),
+  final gate = ChildDataGate();
+  final store = SharedPreferencesKeyValueStore();
+  late final FamilyModule family;
+  family = FamilyModule.local(
+    preferences: store,
+    dataGate: gate,
+    childDataModules: [
+      ActiveChildDataModule(store, () => family.controller.profile?.childId),
+    ],
   );
-  await progression.load();
-  try {
-    await progression.recover(adaptiveProgress, results: persistence);
-  } catch (error) {
-    progression.error = 'Could not recover level progress: $error';
-  }
+  await family.start();
   runApp(
     MultiProvider(
       providers: [
-        ChangeNotifierProvider<LevelProgressionService>.value(
-          value: progression,
-        ),
-        Provider<SessionResultPersistence>.value(value: persistence),
-        Provider<AdaptiveProgressRepository>.value(value: adaptiveProgress),
-        ChangeNotifierProvider(
-          create: (_) =>
-              SessionHistoryController(persistence, adaptiveProgress)..load(),
-        ),
+        ...family.providers,
+        Provider<ChildDataGate>.value(value: gate),
       ],
-      child: const AdaptiveMathAdventureApp(),
+      child: _FamilyRuntime(family: family),
     ),
+  );
+}
+
+class _FamilyRuntime extends StatefulWidget {
+  final FamilyModule family;
+  const _FamilyRuntime({required this.family});
+  @override
+  State<_FamilyRuntime> createState() => _FamilyRuntimeState();
+}
+
+class _FamilyRuntimeState extends State<_FamilyRuntime> {
+  String? _id;
+  late SessionResultPersistence _results;
+  late AdaptiveProgressRepository _adaptive;
+  late LevelProgressionService _progression;
+  late SessionHistoryController _history;
+  late Future<void> _ready;
+
+  void _bind(String id) {
+    _id = id;
+    _results = LocalSessionResultPersistence(childId: id);
+    _adaptive = LocalAdaptiveProgressRepository(childId: id);
+    _progression = LevelProgressionService(
+      childId: id,
+      repository: LocalLevelProgressRepository(),
+      allowUnscopedRecovery: true,
+    );
+    _history = SessionHistoryController(_results, _adaptive);
+    _ready = _load(_progression, _adaptive, _results, _history);
+  }
+
+  Future<void> _load(
+    LevelProgressionService progression,
+    AdaptiveProgressRepository adaptive,
+    SessionResultPersistence results,
+    SessionHistoryController history,
+  ) async {
+    final gate = context.read<ChildDataGate>();
+    final generation = gate.generation;
+    await gate.run(() async {
+      if (generation != gate.generation) return;
+      await progression.load();
+      await progression.recover(adaptive, results: results);
+      await history.load();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: widget.family.controller,
+    builder: (context, _) {
+      final id = widget.family.controller.profile?.childId ?? 'no-profile';
+      if (_id != id) _bind(id);
+      return FutureBuilder<void>(
+        future: _ready,
+        builder: (context, snapshot) {
+          if (snapshot.connectionState != ConnectionState.done) {
+            return const MaterialApp(
+              home: Scaffold(body: Center(child: CircularProgressIndicator())),
+            );
+          }
+          if (snapshot.hasError) {
+            return MaterialApp(
+              home: Scaffold(
+                body: Text('Could not load child data: ${snapshot.error}'),
+              ),
+            );
+          }
+          return MultiProvider(
+            providers: [
+              Provider<SessionResultPersistence>.value(value: _results),
+              Provider<AdaptiveProgressRepository>.value(value: _adaptive),
+              ChangeNotifierProvider<LevelProgressionService>.value(
+                value: _progression,
+              ),
+              ChangeNotifierProvider<SessionHistoryController>.value(
+                value: _history,
+              ),
+            ],
+            child: const AdaptiveMathAdventureApp(),
+          );
+        },
+      );
+    },
   );
 }

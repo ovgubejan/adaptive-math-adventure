@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 import '../domain/level_progression.dart';
 import '../progress/level_progression_service.dart';
+import '../progress/child_data_gate.dart';
 import '../persistence/adaptive_progress_repository.dart';
 import '../persistence/session_result_persistence.dart';
 
@@ -31,10 +32,27 @@ class LevelSelectionScreen extends StatelessWidget {
                   TextButton(
                     onPressed: () async {
                       try {
-                        await progression.recover(
-                          context.read<AdaptiveProgressRepository>(),
-                          results: context.read<SessionResultPersistence>(),
-                        );
+                        final adaptive = context
+                            .read<AdaptiveProgressRepository>();
+                        final results = context
+                            .read<SessionResultPersistence>();
+                        final gate = context.read<ChildDataGate?>();
+                        final generation = gate?.generation;
+                        if (gate == null) {
+                          await progression.recover(adaptive, results: results);
+                        } else {
+                          await gate.run(() async {
+                            if (generation != gate.generation) {
+                              throw StateError(
+                                'Recovery invalidated by reset.',
+                              );
+                            }
+                            await progression.recover(
+                              adaptive,
+                              results: results,
+                            );
+                          });
+                        }
                         progression.reportError(null);
                       } catch (error) {
                         progression.reportError(

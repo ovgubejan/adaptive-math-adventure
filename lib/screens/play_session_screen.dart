@@ -16,6 +16,7 @@ import '../presentation/mascot/mascot_session_event_bridge.dart';
 import '../presentation/mascot/mascot_widget.dart';
 import '../progress/session_history_controller.dart';
 import '../progress/level_progression_service.dart';
+import '../progress/child_data_gate.dart';
 import '../session/session_controller.dart';
 import '../session/adaptive_session_planner.dart';
 import '../style/my_button.dart';
@@ -51,6 +52,7 @@ class _PlaySessionScreenState extends State<PlaySessionScreen> {
       persistence: context.read<SessionResultPersistence>(),
       adaptiveProgressRepository: context.read<AdaptiveProgressRepository>(),
       progression: context.read<LevelProgressionService?>(),
+      dataGate: context.read<ChildDataGate?>(),
     );
     _mascot = MascotController();
     _mascotEventBridge = MascotSessionEventBridge(_session, _mascot)..attach();
@@ -71,10 +73,19 @@ class _PlaySessionScreenState extends State<PlaySessionScreen> {
       final progressRepository = context.read<AdaptiveProgressRepository>();
       final progression = context.read<LevelProgressionService?>();
       if (progression != null) {
-        await progression.recover(
-          progressRepository,
-          results: context.read<SessionResultPersistence>(),
-        );
+        final gate = context.read<ChildDataGate?>();
+        final results = context.read<SessionResultPersistence>();
+        final generation = gate?.generation;
+        if (gate == null) {
+          await progression.recover(progressRepository, results: results);
+        } else {
+          await gate.run(() async {
+            if (gate.generation != generation) {
+              throw StateError('Session was invalidated by a data reset.');
+            }
+            await progression.recover(progressRepository, results: results);
+          });
+        }
       }
       final states = await progressRepository.loadAll();
       final matchingStates = states.where((item) => item.levelId == level.id);

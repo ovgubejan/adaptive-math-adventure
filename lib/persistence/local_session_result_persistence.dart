@@ -9,14 +9,20 @@ class LocalSessionResultPersistence implements SessionResultPersistence {
   static const _storageKey = 'adaptiveMathAdventure.sessionResults.v1';
 
   final Future<SharedPreferences> _preferences;
+  final String? childId;
+  String get _key => childId == null
+      ? _storageKey
+      : "$_storageKey.${base64Url.encode(utf8.encode(childId!))}";
 
-  LocalSessionResultPersistence({Future<SharedPreferences>? preferences})
-    : _preferences = preferences ?? SharedPreferences.getInstance();
+  LocalSessionResultPersistence({
+    Future<SharedPreferences>? preferences,
+    this.childId,
+  }) : _preferences = preferences ?? SharedPreferences.getInstance();
 
   @override
   Future<List<SessionResult>> loadResults() async {
     final preferences = await _preferences;
-    final stored = preferences.getString(_storageKey);
+    final stored = preferences.getString(_key);
     if (stored == null) return const [];
     final decoded = jsonDecode(stored) as List<dynamic>;
     return decoded
@@ -36,7 +42,7 @@ class LocalSessionResultPersistence implements SessionResultPersistence {
       ...results.where((item) => item.sessionId != result.sessionId),
     ];
     final saved = await preferences.setString(
-      _storageKey,
+      _key,
       jsonEncode(updated.map((item) => item.toJson()).toList()),
     );
     if (!saved) {
