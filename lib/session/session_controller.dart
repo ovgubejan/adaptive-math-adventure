@@ -10,6 +10,7 @@ import '../domain/session_result.dart';
 import '../persistence/session_result_persistence.dart';
 import '../persistence/adaptive_progress_repository.dart';
 import '../persistence/memory_adaptive_progress_repository.dart';
+import '../progress/level_progression_service.dart';
 
 enum SessionStatus { idle, loading, active, completed, failed }
 
@@ -19,6 +20,8 @@ class SessionController extends ChangeNotifier {
   final AdaptiveProgressRepository _adaptiveProgressRepository;
   final AdaptiveAssessmentEngine _assessmentEngine;
   final DateTime Function() _clock;
+  final LevelProgressionService? _progression;
+  String? _progressionError;
 
   SessionStatus _status = SessionStatus.idle;
   String? _levelId;
@@ -42,6 +45,7 @@ class SessionController extends ChangeNotifier {
     AdaptiveProgressRepository? adaptiveProgressRepository,
     this._assessmentEngine = const AdaptiveAssessmentEngine(),
     DateTime Function()? clock,
+    this._progression,
   }) : _adaptiveProgressRepository =
            adaptiveProgressRepository ?? MemoryAdaptiveProgressRepository(),
        _clock = clock ?? DateTime.now;
@@ -62,9 +66,13 @@ class SessionController extends ChangeNotifier {
   String? get persistenceError => _persistenceError;
   AdaptiveAssessmentDecision? get assessmentDecision => _assessmentDecision;
   String? get assessmentError => _assessmentError;
+  String? get progressionError => _progressionError;
+
+  bool _canLaunch(String id) =>
+      _progression?.canLaunch(id) ?? LevelCatalog.canLaunch(id);
 
   Future<void> startSession(String levelId) async {
-    if (!LevelCatalog.canLaunch(levelId)) {
+    if (!_canLaunch(levelId)) {
       _status = SessionStatus.failed;
       _errorMessage = 'Level "$levelId" is unknown, locked, or unavailable.';
       notifyListeners();
@@ -84,7 +92,7 @@ class SessionController extends ChangeNotifier {
     String levelId,
     List<MathQuestion> questions,
   ) async {
-    if (!LevelCatalog.canLaunch(levelId)) {
+    if (!_canLaunch(levelId)) {
       _fail('Level "$levelId" is unknown, locked, or unavailable.');
       return;
     }
@@ -108,6 +116,7 @@ class SessionController extends ChangeNotifier {
     List<MathQuestion> questions,
   ) async {
     _status = SessionStatus.loading;
+    _progressionError = null;
     _errorMessage = null;
     _persistenceError = null;
     _assessmentError = null;
@@ -133,6 +142,14 @@ class SessionController extends ChangeNotifier {
       return;
     }
 
+    if (levelId != 'activity-demo' && _progression != null) {
+      try {
+        await _progression.start(levelId);
+      } catch (error) {
+        _fail('Could not save level progress: $error');
+        return;
+      }
+    }
     _levelId = levelId;
     _questions = List.unmodifiable(questions);
     _attempts
@@ -216,11 +233,21 @@ class SessionController extends ChangeNotifier {
     _status = SessionStatus.completed;
     notifyListeners();
 
+    await retryFinalization();
+  }
+
+  Future<void> retryFinalization() async {
+    final result = _result;
+    if (result == null) return;
+    _persistenceError = null;
+    _assessmentError = null;
+    _progressionError = null;
     try {
       await _persistence.saveResult(result);
     } catch (error) {
       _persistenceError = 'Session completed but could not be saved: $error';
       notifyListeners();
+      return;
     }
 
     try {
@@ -256,11 +283,31 @@ class SessionController extends ChangeNotifier {
       if (!storedLevelState.hasProcessed(result.sessionId)) {
         await _adaptiveProgressRepository.save(decision.updatedState);
       }
+      if (_progression != null && result.levelId != 'activity-demo') {
+        await retryProgression();
+      }
       notifyListeners();
     } catch (error) {
       _assessmentError =
           'Session saved, but adaptive assessment failed: $error';
       notifyListeners();
     }
+  }
+
+  Future<void> retryProgression() async {
+    final result = _result;
+    final decision = _assessmentDecision;
+    if (result == null || decision == null || _progression == null) return;
+    try {
+      await _progression.finish(
+        levelId: result.levelId,
+        sessionId: result.sessionId,
+        levelComplete: decision.levelComplete,
+      );
+      _progressionError = null;
+    } catch (error) {
+      _progressionError = 'Could not save level progress: $error';
+    }
+    notifyListeners();
   }
 }

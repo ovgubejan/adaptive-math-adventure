@@ -15,6 +15,7 @@ import '../presentation/mascot/mascot_controller.dart';
 import '../presentation/mascot/mascot_session_event_bridge.dart';
 import '../presentation/mascot/mascot_widget.dart';
 import '../progress/session_history_controller.dart';
+import '../progress/level_progression_service.dart';
 import '../session/session_controller.dart';
 import '../session/adaptive_session_planner.dart';
 import '../style/my_button.dart';
@@ -49,6 +50,7 @@ class _PlaySessionScreenState extends State<PlaySessionScreen> {
       questionRepository: QuestionRepository(),
       persistence: context.read<SessionResultPersistence>(),
       adaptiveProgressRepository: context.read<AdaptiveProgressRepository>(),
+      progression: context.read<LevelProgressionService?>(),
     );
     _mascot = MascotController();
     _mascotEventBridge = MascotSessionEventBridge(_session, _mascot)..attach();
@@ -59,12 +61,21 @@ class _PlaySessionScreenState extends State<PlaySessionScreen> {
 
   Future<void> _startPlannedSession() async {
     final level = LevelCatalog.byId(widget.levelId);
-    if (level == null || !LevelCatalog.canLaunch(widget.levelId)) {
+    if (level == null ||
+        !(context.read<LevelProgressionService?>()?.canLaunch(widget.levelId) ??
+            LevelCatalog.canLaunch(widget.levelId))) {
       await _session.startSession(widget.levelId);
       return;
     }
     try {
       final progressRepository = context.read<AdaptiveProgressRepository>();
+      final progression = context.read<LevelProgressionService?>();
+      if (progression != null) {
+        await progression.recover(
+          progressRepository,
+          results: context.read<SessionResultPersistence>(),
+        );
+      }
       final states = await progressRepository.loadAll();
       final matchingStates = states.where((item) => item.levelId == level.id);
       final state = matchingStates.isEmpty ? null : matchingStates.first;
@@ -166,7 +177,12 @@ class _PlaySessionScreenState extends State<PlaySessionScreen> {
                                         SessionStatus.completed &&
                                     context.mounted) {
                                   if (_session.persistenceError != null) return;
-                                  if (_session.assessmentError != null) return;
+                                  if (_session.assessmentError != null ||
+                                      _session.progressionError != null ||
+                                      _session.persistenceError != null ||
+                                      _session.assessmentError != null) {
+                                    return;
+                                  }
                                   await Future<void>.delayed(
                                     const Duration(milliseconds: 700),
                                   );
@@ -215,6 +231,32 @@ class _PlaySessionScreenState extends State<PlaySessionScreen> {
                           ),
                         ),
                         const SizedBox(height: 12),
+                        if (_session.persistenceError != null ||
+                            _session.assessmentError != null ||
+                            _session.progressionError != null) ...[
+                          Text(
+                            (_session.persistenceError ??
+                                _session.assessmentError ??
+                                _session.progressionError)!,
+                            style: const TextStyle(color: Colors.red),
+                          ),
+                          MyButton(
+                            onPressed: () async {
+                              await _session.retryFinalization();
+                              if (!context.mounted ||
+                                  _session.progressionError != null ||
+                                  _session.persistenceError != null ||
+                                  _session.assessmentError != null) {
+                                return;
+                              }
+                              await context
+                                  .read<SessionHistoryController>()
+                                  .load();
+                              if (context.mounted) context.go('/results');
+                            },
+                            child: const Text('Retry saving progress'),
+                          ),
+                        ],
                         const Text(
                           'Session complete!',
                           style: TextStyle(

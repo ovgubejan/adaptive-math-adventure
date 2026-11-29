@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
+import '../progress/level_progression_service.dart';
 
 import '../content/level_catalog.dart';
 import '../screens/level_selection_screen.dart';
@@ -26,7 +28,9 @@ GoRouter createAppRouter({String? initialLocation}) => GoRouter(
       path: '/play/:levelId',
       redirect: (context, state) {
         final levelId = state.pathParameters['levelId'];
-        return levelId != null && LevelCatalog.canLaunch(levelId)
+        return levelId != null &&
+                (context.read<LevelProgressionService?>()?.canLaunch(levelId) ??
+                    LevelCatalog.canLaunch(levelId))
             ? null
             : '/levels?unavailable=1';
       },

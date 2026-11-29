@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
+import 'package:provider/provider.dart';
+import '../domain/level_progression.dart';
+import '../progress/level_progression_service.dart';
+import '../persistence/adaptive_progress_repository.dart';
+import '../persistence/session_result_persistence.dart';
 
 import '../content/level_catalog.dart';
 import '../style/my_button.dart';
@@ -14,10 +19,34 @@ class LevelSelectionScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final palette = Palette();
+    final progression = context.watch<LevelProgressionService?>();
     return Scaffold(
       backgroundColor: palette.backgroundLevelSelection,
       body: ResponsiveScreen(
-        topMessageArea: showUnavailableMessage
+        topMessageArea: progression?.error != null
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(progression!.error!),
+                  TextButton(
+                    onPressed: () async {
+                      try {
+                        await progression.recover(
+                          context.read<AdaptiveProgressRepository>(),
+                          results: context.read<SessionResultPersistence>(),
+                        );
+                        progression.reportError(null);
+                      } catch (error) {
+                        progression.reportError(
+                          'Could not recover level progress: $error',
+                        );
+                      }
+                    },
+                    child: const Text('Retry saving progress'),
+                  ),
+                ],
+              )
+            : showUnavailableMessage
             ? const Text(
                 'That level is unknown, locked, or not available yet.',
                 textAlign: TextAlign.center,
@@ -37,7 +66,15 @@ class LevelSelectionScreen extends StatelessWidget {
                 itemCount: LevelCatalog.all.length,
                 itemBuilder: (context, index) {
                   final level = LevelCatalog.all[index];
-                  final canLaunch = LevelCatalog.canLaunch(level.id);
+                  final status =
+                      progression?.progress.statusOf(level.id) ??
+                      (level.number == 1
+                          ? LevelProgressStatus.available
+                          : LevelProgressStatus.locked);
+                  final canLaunch =
+                      progression?.canLaunch(level.id) ??
+                      LevelCatalog.canLaunch(level.id);
+                  final unlocked = status != LevelProgressStatus.locked;
                   return ListTile(
                     key: ValueKey('level-${level.number}'),
                     enabled: canLaunch,
@@ -46,12 +83,22 @@ class LevelSelectionScreen extends StatelessWidget {
                       'Level ${level.number}: ${level.learningTopic}',
                     ),
                     subtitle: Text(
-                      canLaunch
-                          ? level.learningObjective
-                          : 'Locked - coming soon',
+                      !unlocked
+                          ? 'Locked'
+                          : !level.isImplemented
+                          ? 'Unlocked - playable content pending'
+                          : status == LevelProgressStatus.completed
+                          ? 'Completed - replay available'
+                          : status == LevelProgressStatus.inProgress
+                          ? 'In progress'
+                          : level.learningObjective,
                     ),
                     trailing: Icon(
-                      canLaunch ? Icons.play_arrow : Icons.lock_outline,
+                      canLaunch
+                          ? Icons.play_arrow
+                          : unlocked
+                          ? Icons.lock_open
+                          : Icons.lock_outline,
                     ),
                     onTap: canLaunch
                         ? () => context.go('/play/${level.id}')
