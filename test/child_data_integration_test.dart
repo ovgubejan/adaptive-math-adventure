@@ -78,7 +78,7 @@ void main() {
         'legacy',
       );
       await module.restoreSnapshot(snapshot);
-      expect((jsonDecode(snapshot) as Map).length, 3);
+      expect((jsonDecode(snapshot) as Map).length, 4);
       for (final key in first) {
         expect(await store.read(key), key);
       }

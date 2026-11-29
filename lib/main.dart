@@ -12,6 +12,8 @@ import 'persistence/session_result_persistence.dart';
 import 'progress/session_history_controller.dart';
 import 'progress/level_progression_service.dart';
 import 'persistence/local_level_progress_repository.dart';
+import 'persistence/local_screen_time_repository.dart';
+import 'screen_time/screen_time_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -46,14 +48,17 @@ class _FamilyRuntime extends StatefulWidget {
 
 class _FamilyRuntimeState extends State<_FamilyRuntime> {
   String? _id;
+  int? _generation;
   late SessionResultPersistence _results;
   late AdaptiveProgressRepository _adaptive;
   late LevelProgressionService _progression;
   late SessionHistoryController _history;
+  late ScreenTimeController _screenTime;
   late Future<void> _ready;
 
   void _bind(String id) {
     _id = id;
+    _generation = context.read<ChildDataGate>().generation;
     _results = LocalSessionResultPersistence(childId: id);
     _adaptive = LocalAdaptiveProgressRepository(childId: id);
     _progression = LevelProgressionService(
@@ -62,7 +67,14 @@ class _FamilyRuntimeState extends State<_FamilyRuntime> {
       allowUnscopedRecovery: true,
     );
     _history = SessionHistoryController(_results, _adaptive);
-    _ready = _load(_progression, _adaptive, _results, _history);
+    _screenTime = ScreenTimeController(
+      repository: LocalScreenTimeRepository(
+        store: SharedPreferencesKeyValueStore(),
+        gate: context.read<ChildDataGate>(),
+      ),
+      childId: id,
+    );
+    _ready = _load(_progression, _adaptive, _results, _history, _screenTime);
   }
 
   Future<void> _load(
@@ -70,6 +82,7 @@ class _FamilyRuntimeState extends State<_FamilyRuntime> {
     AdaptiveProgressRepository adaptive,
     SessionResultPersistence results,
     SessionHistoryController history,
+    ScreenTimeController screenTime,
   ) async {
     final gate = context.read<ChildDataGate>();
     final generation = gate.generation;
@@ -78,6 +91,7 @@ class _FamilyRuntimeState extends State<_FamilyRuntime> {
       await progression.load();
       await progression.recover(adaptive, results: results);
       await history.load();
+      await screenTime.initialize();
     });
   }
 
@@ -86,7 +100,10 @@ class _FamilyRuntimeState extends State<_FamilyRuntime> {
     listenable: widget.family.controller,
     builder: (context, _) {
       final id = widget.family.controller.profile?.childId ?? 'no-profile';
-      if (_id != id) _bind(id);
+      if (_id != id ||
+          _generation != context.read<ChildDataGate>().generation) {
+        _bind(id);
+      }
       return FutureBuilder<void>(
         future: _ready,
         builder: (context, snapshot) {
@@ -104,6 +121,9 @@ class _FamilyRuntimeState extends State<_FamilyRuntime> {
           }
           return MultiProvider(
             providers: [
+              ChangeNotifierProvider<ScreenTimeController>.value(
+                value: _screenTime,
+              ),
               Provider<SessionResultPersistence>.value(value: _results),
               Provider<AdaptiveProgressRepository>.value(value: _adaptive),
               ChangeNotifierProvider<LevelProgressionService>.value(

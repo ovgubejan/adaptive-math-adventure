@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
 
+import '../../screen_time/screen_time_controller.dart';
 import '../../domain/adaptive_assessment.dart';
 import '../../domain/session_result.dart';
 import '../../progress/session_history_controller.dart';
@@ -47,7 +48,7 @@ class ParentDashboardScreen extends StatelessWidget {
     ParentProgress progress,
   ) {
     return DefaultTabController(
-      length: 5,
+      length: 6,
       child: Scaffold(
         backgroundColor: palette.backgroundSettings,
         appBar: AppBar(
@@ -78,6 +79,7 @@ class ParentDashboardScreen extends StatelessWidget {
               Tab(text: 'Geçmiş'),
               Tab(text: 'Gelişim'),
               Tab(text: 'İpuçları'),
+              Tab(text: 'Ekran Süresi'),
             ],
           ),
         ),
@@ -104,6 +106,7 @@ class ParentDashboardScreen extends StatelessWidget {
                         _HistoryTab(progress: progress),
                         _GrowthTab(progress: progress),
                         const _TipsTab(),
+                        _ScreenTimeTab(),
                       ],
                     ),
             ),
@@ -376,4 +379,54 @@ class _TipsTab extends StatelessWidget {
       ),
     ],
   );
+}
+
+class _ScreenTimeTab extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    final controller = context.watch<ScreenTimeController?>();
+    if (controller == null) return const SizedBox.shrink();
+    final state = controller.state;
+
+    final used = state.usedToday;
+    final remaining = controller.remainingTime;
+    final dailyLimit = controller.dailyLimit;
+
+    String formatDuration(Duration duration) {
+      final minutes = duration.inMinutes;
+      final seconds = duration.inSeconds % 60;
+      return '$minutes dk $seconds sn';
+    }
+
+    final progress = (used.inSeconds / dailyLimit.inSeconds).clamp(0.0, 1.0);
+
+    return _TabBody(
+      children: [
+        FamilyCard(
+          title: 'Günlük ekran süresi',
+          children: [
+            Text('Günlük sınır: ${dailyLimit.inMinutes} dakika'),
+            Text('Kullanılan süre: ${formatDuration(used)}'),
+            Text('Kalan süre: ${formatDuration(remaining)}'),
+            const SizedBox(height: 8),
+            LinearProgressIndicator(value: progress, minHeight: 10),
+            const SizedBox(height: 12),
+            FilledButton(
+              key: const ValueKey('grant-extra-time'),
+              onPressed: () =>
+                  controller.grantExtraTime(const Duration(minutes: 5)),
+              child: const Text('5 dakika ekle'),
+            ),
+            Text(
+              state.isTracking
+                  ? 'Ekran süresi şu anda takip ediliyor.'
+                  : controller.canStartSession
+                  ? 'Şu anda aktif bir oturum yok.'
+                  : 'Günlük ekran süresi sınırına ulaşıldı.',
+            ),
+          ],
+        ),
+      ],
+    );
+  }
 }

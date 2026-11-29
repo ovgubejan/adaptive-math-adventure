@@ -153,6 +153,7 @@ class ActiveChildDataModule implements ChildDataModule {
       'adaptiveMathAdventure.sessionResults.v1.$encoded',
       'adaptiveMathAdventure.learningProgress.v1.$encoded',
       'adaptiveMathAdventure.levelProgress.v1.$encoded',
+      'adaptiveMathAdventure.screenTime.v1.$encoded',
     };
   }
 
