@@ -55,6 +55,62 @@ void main() {
       other.dispose();
     },
   );
+  testWidgets('locked child gets a fresh limit at local midnight', (
+    tester,
+  ) async {
+    final store = InMemoryKeyValueStore();
+    final repo = LocalScreenTimeRepository(store: store);
+    var now = DateTime(2026, 1, 2, 23, 59, 59);
+    await repo.saveUsedTime('child', now, const Duration(minutes: 20));
+    await repo.saveExtraTime('child', now, const Duration(minutes: 5));
+    final screen = ScreenTimeController(
+      repository: repo,
+      childId: 'child',
+      clock: () => now,
+    );
+    await screen.initialize();
+    screen.setChildAreaActive(true);
+    expect(screen.canStartSession, isFalse);
+    now = DateTime(2026, 1, 3);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(screen.canStartSession, isTrue);
+    expect(screen.dailyLimit, const Duration(minutes: 15));
+    expect(screen.state.isTracking, isTrue);
+    screen.setChildAreaActive(false);
+    await tester.pump();
+    screen.dispose();
+  });
+
+  testWidgets('time crossing midnight is charged to the correct day', (
+    tester,
+  ) async {
+    final repo = LocalScreenTimeRepository(store: InMemoryKeyValueStore());
+    var now = DateTime(2026, 1, 2, 23, 59, 50);
+    final screen = ScreenTimeController(
+      repository: repo,
+      childId: 'child',
+      clock: () => now,
+    );
+    await screen.initialize();
+    screen.setChildAreaActive(true);
+    now = DateTime(2026, 1, 3, 0, 0, 5);
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(screen.state.usedToday, const Duration(seconds: 5));
+    expect(
+      await repo.loadUsedTime('child', DateTime(2026, 1, 2)),
+      const Duration(seconds: 10),
+    );
+    screen.setChildAreaActive(false);
+    await tester.pump();
+    expect(
+      await repo.loadUsedTime('child', DateTime(2026, 1, 3)),
+      const Duration(seconds: 5),
+    );
+    screen.dispose();
+  });
+
   test('reset invalidates a queued screen time write', () async {
     final store = InMemoryKeyValueStore();
     final gate = ChildDataGate();
