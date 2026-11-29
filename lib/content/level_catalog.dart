@@ -20,7 +20,17 @@ class LevelCatalog {
       unlockAfterLevelId: null,
       isImplemented: true,
     ),
-    for (var number = 2; number <= plannedLevelCount; number++)
+    const LevelDefinition(
+      id: 'level-02',
+      number: 2,
+      learningTopic: 'Sayma',
+      learningObjective: 'Nesneleri say.',
+      availableActivityTypes: [ActivityType.counting],
+      questionSetReference: 'counting-level-2',
+      unlockAfterLevelId: 'level-01',
+      isImplemented: true,
+    ),
+    for (var number = 3; number <= plannedLevelCount; number++)
       LevelDefinition(
         id: 'level-${number.toString().padLeft(2, '0')}',
         number: number,

@@ -12,6 +12,6 @@ cannot restore old data. The app reloads the progression and history views after
 family data operations. Simultaneous browser tabs and cross-process writes are
 not coordinated by this in-process gate.
 
-Level 2 can become available in progression but has no playable content, so its
-launch guards remain in place. Level 3 onward are catalog entries for policy
-ordering, not sprint content or milestone implementation.
+Level 2 contains a provisional counting question bank and becomes playable after
+Level 1 completion. Levels 3 onward remain placeholders; milestone rules are
+not implemented.

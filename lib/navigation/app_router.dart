@@ -60,7 +60,11 @@ GoRouter createAppRouter({
     ),
     GoRoute(
       path: '/results',
-      builder: (context, state) => const SessionResultsScreen(),
+      builder: (context, state) => SessionResultsScreen(
+        sessionContext: state.extra is Map<String, Object?>
+            ? state.extra as Map<String, Object?>
+            : null,
+      ),
     ),
     ...?family?.routes,
   ],

@@ -5,12 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
-  test('only Level 1 can launch; placeholders remain locked', () {
+  test('Level 2 requires Level 1 completion', () {
     expect(LevelCatalog.all, hasLength(25));
     expect(LevelCatalog.canLaunch('level-01'), isTrue);
     expect(
       LevelCatalog.canLaunch('level-02', completedLevelIds: {'level-01'}),
-      isFalse,
+      isTrue,
     );
     expect(LevelCatalog.canLaunch('not-a-level'), isFalse);
   });

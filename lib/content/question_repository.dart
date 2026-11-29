@@ -199,6 +199,23 @@ class QuestionRepository {
     ),
   ]);
 
+  static final _levelTwoQuestions = List<MathQuestion>.unmodifiable([
+    for (var i = 0; i < 12; i++)
+      MathQuestion(
+        id: 'level-02-count-${i + 1}',
+        levelId: 'level-02',
+        activityType: ActivityType.counting,
+        skillTag: 'counting-sets',
+        difficulty: 1 + i ~/ 4,
+        data: {
+          'prompt': 'Kaç tane var?',
+          'count': i + 2,
+          'answerOptions': [i + 1, i + 2, i + 3],
+        },
+        correctAnswer: i + 2,
+      ),
+  ]);
+
   static const demoQuestions = [
     MathQuestion(
       id: 'demo-add-01',
@@ -241,6 +258,9 @@ class QuestionRepository {
   List<MathQuestion> questionsFor(LevelDefinition level) {
     if (level.questionSetReference == 'counting-level-1') {
       return _countingQuestions;
+    }
+    if (level.questionSetReference == 'counting-level-2') {
+      return _levelTwoQuestions;
     }
     return const [];
   }

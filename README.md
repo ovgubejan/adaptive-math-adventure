@@ -7,7 +7,8 @@ environment. Level 1
 contains a 36-question bank and runs five-question sessions using reusable
 Counting, Multiple Choice, and Drag & Drop mechanics. A rule-based assessment
 and session planner adapt later sessions from locally saved evidence. Levels
-2–25 remain locked placeholders.
+2 has provisional counting questions and unlocks after Level 1 mastery; levels
+3–25 remain locked placeholders.
 
 ## Requirements
 

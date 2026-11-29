@@ -7,6 +7,7 @@ import 'package:provider/provider.dart';
 import '../content/question_repository.dart';
 import '../content/level_catalog.dart';
 import '../domain/adaptive_assessment.dart';
+import '../domain/level_progression.dart';
 import '../persistence/adaptive_progress_repository.dart';
 import '../mechanics/activity_renderer.dart';
 import '../persistence/session_result_persistence.dart';
@@ -42,11 +43,17 @@ class _PlaySessionScreenState extends State<PlaySessionScreen> {
   late final MascotController _mascot;
   late final MascotSessionEventBridge _mascotEventBridge;
   String? _planningError;
+  bool _wasCompleted = false;
   CountingTheme _theme = CountingTheme.themes.first;
 
   @override
   void initState() {
     super.initState();
+    _wasCompleted =
+        context.read<LevelProgressionService?>()?.progress.statusOf(
+          widget.levelId,
+        ) ==
+        LevelProgressStatus.completed;
     _session = SessionController(
       questionRepository: QuestionRepository(),
       persistence: context.read<SessionResultPersistence>(),
@@ -201,7 +208,15 @@ class _PlaySessionScreenState extends State<PlaySessionScreen> {
                                   await context
                                       .read<SessionHistoryController>()
                                       .load();
-                                  if (context.mounted) context.go('/results');
+                                  if (context.mounted) {
+                                    context.go(
+                                      '/results',
+                                      extra: {
+                                        'sessionId': _session.result?.sessionId,
+                                        'replay': _wasCompleted,
+                                      },
+                                    );
+                                  }
                                 }
                               },
                               child: Text(
@@ -263,7 +278,15 @@ class _PlaySessionScreenState extends State<PlaySessionScreen> {
                               await context
                                   .read<SessionHistoryController>()
                                   .load();
-                              if (context.mounted) context.go('/results');
+                              if (context.mounted) {
+                                context.go(
+                                  '/results',
+                                  extra: {
+                                    'sessionId': _session.result?.sessionId,
+                                    'replay': _wasCompleted,
+                                  },
+                                );
+                              }
                             },
                             child: const Text('Retry saving progress'),
                           ),

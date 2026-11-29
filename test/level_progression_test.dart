@@ -152,7 +152,7 @@ void main() {
         LevelProgressStatus.available,
       );
       expect(b.progress.statusOf('level-02'), LevelProgressStatus.locked);
-      expect(reload.canLaunch('level-02'), isFalse);
+      expect(reload.canLaunch('level-02'), isTrue);
       expect(reload.canLaunch('unknown'), isFalse);
     },
   );
@@ -182,7 +182,7 @@ void main() {
         levelComplete: true,
       );
       await controller.startSession('level-02');
-      expect(controller.status, SessionStatus.failed);
+      expect(controller.status, SessionStatus.active);
       await controller.startPlannedSession('level-02', const []);
       expect(controller.status, SessionStatus.failed);
       controller.dispose();
@@ -338,8 +338,8 @@ void main() {
         child: const MaterialApp(home: LevelSelectionScreen()),
       ),
     );
-    expect(find.text('Unlocked - playable content pending'), findsOneWidget);
-    expect(reloaded.canLaunch('level-02'), isFalse);
+    expect(find.text('Nesneleri say.'), findsOneWidget);
+    expect(reloaded.canLaunch('level-02'), isTrue);
     final anotherChild = LevelProgressionService(
       childId: 'another-child',
       repository: repo,

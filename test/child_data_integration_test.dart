@@ -8,6 +8,7 @@ import 'package:adaptive_math_adventure/family/family_module.dart';
 import 'package:adaptive_math_adventure/progress/level_progression_service.dart';
 import 'package:adaptive_math_adventure/persistence/local_level_progress_repository.dart';
 import 'package:adaptive_math_adventure/screens/level_selection_screen.dart';
+import 'package:adaptive_math_adventure/screens/session_results_screen.dart';
 import 'package:adaptive_math_adventure/navigation/app_router.dart';
 import 'package:adaptive_math_adventure/persistence/adaptive_progress_repository.dart';
 import 'package:adaptive_math_adventure/progress/session_history_controller.dart';
@@ -228,8 +229,77 @@ void main() {
         controller.submitAnswer(controller.currentQuestion!.correctAnswer);
         await controller.advance();
       }
+      if (n == 0) {
+        final historyView = SessionHistoryController(results, adaptive);
+        await historyView.load();
+        await tester.pumpWidget(
+          MultiProvider(
+            providers: [
+              ChangeNotifierProvider.value(value: progression),
+              ChangeNotifierProvider.value(value: historyView),
+            ],
+            child: MaterialApp(
+              home: SessionResultsScreen(
+                sessionContext: {
+                  'sessionId': controller.result!.sessionId,
+                  'replay': false,
+                },
+              ),
+            ),
+          ),
+        );
+        expect(
+          find.text('Aferin! Pratik yapmaya devam edebilirsin.'),
+          findsOneWidget,
+        );
+        expect(find.text('2. seviyeye geç'), findsNothing);
+      }
     }
     expect(controller.assessmentDecision!.levelComplete, isTrue);
+    final qualifiedHistory = SessionHistoryController(results, adaptive);
+    await qualifiedHistory.load();
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: progression),
+          ChangeNotifierProvider.value(value: qualifiedHistory),
+        ],
+        child: MaterialApp(
+          home: SessionResultsScreen(
+            sessionContext: {
+              'sessionId': controller.result!.sessionId,
+              'replay': false,
+            },
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Harika! Seviyeyi tamamladın.'), findsOneWidget);
+    expect(find.text('2. seviyeye geç'), findsOneWidget);
+    await controller.startSession('level-01');
+    for (var i = 0; i < 5; i++) {
+      controller.submitAnswer(controller.currentQuestion!.correctAnswer);
+      await controller.advance();
+    }
+    await qualifiedHistory.load();
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ChangeNotifierProvider.value(value: progression),
+          ChangeNotifierProvider.value(value: qualifiedHistory),
+        ],
+        child: MaterialApp(
+          home: SessionResultsScreen(
+            sessionContext: {
+              'sessionId': controller.result!.sessionId,
+              'replay': true,
+            },
+          ),
+        ),
+      ),
+    );
+    expect(find.text('Harika! Bu seviyeyi tekrar tamamladın.'), findsOneWidget);
+    expect(find.text('2. seviyeye geç'), findsNothing);
     await progression.load();
     expect((await results.loadResults()), isNotEmpty);
     expect((await adaptive.loadAll()), isNotEmpty);
@@ -239,18 +309,37 @@ void main() {
         child: const MaterialApp(home: LevelSelectionScreen()),
       ),
     );
-    expect(find.text('Unlocked - playable content pending'), findsOneWidget);
-    expect(progression.canLaunch('level-02'), isFalse);
+    expect(find.text('Nesneleri say.'), findsOneWidget);
+    expect(progression.canLaunch('level-02'), isTrue);
     await family.controller.resetProgress();
     await progression.load();
     await tester.pump();
-    expect(find.text('Unlocked - playable content pending'), findsNothing);
+    expect(find.text('Nesneleri say.'), findsNothing);
     final entry = family.controller.trashEntries.single;
     await family.controller.restoreFromTrash(entry.id);
     await progression.load();
     await tester.pump();
-    expect(find.text('Unlocked - playable content pending'), findsOneWidget);
-    expect(progression.canLaunch('level-02'), isFalse);
+    expect(find.text('Nesneleri say.'), findsOneWidget);
+    expect(progression.canLaunch('level-02'), isTrue);
+    final level2 = LevelCatalog.byId('level-02')!;
+    final plan2 = const AdaptiveSessionPlanner().plan(
+      level: level2,
+      questionBank: QuestionRepository().questionsFor(level2),
+      previousMastery: 0,
+      recommendedDifficulty: AdaptiveDifficulty.easy,
+      focusSkill: null,
+      recentQuestionIds: const [],
+      randomSeed: 42,
+    );
+    expect(plan2.questions, hasLength(5));
+    await controller.startPlannedSession(level2.id, plan2.questions);
+    expect(controller.status, SessionStatus.active);
+    for (var i = 0; i < 5; i++) {
+      controller.submitAnswer(controller.currentQuestion!.correctAnswer);
+      await controller.advance();
+    }
+    expect(controller.result!.levelId, 'level-02');
+    expect(controller.result!.correctCount, 5);
     controller.dispose();
   });
   testWidgets('family child can select Level 1 and start a planned session', (
@@ -304,6 +393,12 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    router.go('/play/level-02');
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining('unknown, locked, or not available yet'),
+      findsOneWidget,
+    );
     await tester.tap(find.byKey(const ValueKey('level-1')));
     await tester.pump();
     await tester.pump(const Duration(seconds: 1));
