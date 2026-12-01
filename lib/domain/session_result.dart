@@ -48,19 +48,19 @@ class QuestionEvidence {
     'attempts': attempts.map((attempt) => attempt.toJson()).toList(),
   };
 
-  factory QuestionEvidence.fromJson(
-    Map<String, dynamic> json,
-  ) => QuestionEvidence(
-    questionId: json['questionId'] as String,
-    skillTag: json['skillTag'] as String,
-    difficulty: json['difficulty'] as int,
-    attempts: (json['attempts'] as List<dynamic>)
-        .map(
-          (attempt) =>
-              AnswerAttempt.fromJson(Map<String, dynamic>.from(attempt as Map)),
-        )
-        .toList(),
-  );
+  factory QuestionEvidence.fromJson(Map<String, dynamic> json) =>
+      QuestionEvidence(
+        questionId: json['questionId'] as String,
+        skillTag: json['skillTag'] as String,
+        difficulty: json['difficulty'] as int,
+        attempts: (json['attempts'] as List<dynamic>)
+            .map(
+              (attempt) => AnswerAttempt.fromJson(
+                Map<String, dynamic>.from(attempt as Map),
+              ),
+            )
+            .toList(),
+      );
 }
 
 class SessionResult {
@@ -69,6 +69,9 @@ class SessionResult {
   final DateTime startedAt;
   final DateTime completedAt;
   final int? expectedQuestionCount;
+
+  /// Durable progression eligibility. Null for results written by older apps.
+  final bool? levelComplete;
   final List<QuestionEvidence> evidence;
 
   const SessionResult({
@@ -78,7 +81,18 @@ class SessionResult {
     required this.completedAt,
     required this.evidence,
     this.expectedQuestionCount,
+    this.levelComplete,
   });
+
+  SessionResult copyWith({bool? levelComplete}) => SessionResult(
+    sessionId: sessionId,
+    levelId: levelId,
+    startedAt: startedAt,
+    completedAt: completedAt,
+    expectedQuestionCount: expectedQuestionCount,
+    levelComplete: levelComplete ?? this.levelComplete,
+    evidence: evidence,
+  );
 
   int get totalQuestions => evidence.length;
 
@@ -104,6 +118,7 @@ class SessionResult {
     'startedAt': startedAt.toIso8601String(),
     'completedAt': completedAt.toIso8601String(),
     'expectedQuestionCount': expectedQuestionCount,
+    'levelComplete': levelComplete,
     'evidence': evidence.map((item) => item.toJson()).toList(),
   };
 
@@ -113,6 +128,7 @@ class SessionResult {
     startedAt: DateTime.parse(json['startedAt'] as String),
     completedAt: DateTime.parse(json['completedAt'] as String),
     expectedQuestionCount: json['expectedQuestionCount'] as int?,
+    levelComplete: json['levelComplete'] as bool?,
     evidence: (json['evidence'] as List<dynamic>)
         .map(
           (item) =>

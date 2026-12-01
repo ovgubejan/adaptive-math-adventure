@@ -1,10 +1,10 @@
 import 'package:flutter/foundation.dart';
 import '../content/level_catalog.dart';
+import '../domain/adaptive_assessment.dart';
 import '../domain/level_progression.dart';
 import '../persistence/adaptive_progress_repository.dart';
 import '../persistence/level_progress_repository.dart';
 import '../persistence/session_result_persistence.dart';
-import '../domain/adaptive_assessment.dart';
 
 class LevelProgressionService extends ChangeNotifier {
   final String childId;
@@ -74,55 +74,43 @@ class LevelProgressionService extends ChangeNotifier {
     notifyListeners();
   });
 
-  /// Retries the most recent durable assessment after an interrupted write.
+  /// Applies durable progression eligibility after an interrupted write.
   /// Legacy adaptive data belongs only to the temporary child until migration.
   Future<void> recover(
     AdaptiveProgressRepository adaptive, {
     SessionResultPersistence? results,
   }) async {
     if (!allowUnscopedRecovery) return;
-    // Finish any saved results whose adaptive write was interrupted, oldest first.
+    // Results are newest-first in storage; process them oldest-first so a
+    // recovered completion can unlock the next level before its result applies.
     if (results != null) {
       final pending = (await results.loadResults()).reversed;
+      final states = await adaptive.loadAll();
       for (final result in pending) {
         if (LevelCatalog.byId(result.levelId) == null ||
             progress.statusOf(result.levelId) == LevelProgressStatus.locked) {
           continue;
         }
-        final states = await adaptive.loadAll();
         final matching = states.where(
           (state) => state.levelId == result.levelId,
         );
         final stored = matching.isEmpty
             ? AdaptiveProgressState.empty
             : matching.first;
-        if (stored.hasProcessed(result.sessionId)) continue;
-        final completed = {
-          for (final state in states) ...state.completedLevelIds,
-        };
-        final historical = stored.levelId.isEmpty
-            ? AdaptiveProgressState(
-                levelId: result.levelId,
-                mastery: 0,
-                currentDifficulty: AdaptiveDifficulty.easy,
-                completedSessionCount: 0,
-                recentSessionScores: const [],
-                masterySnapshots: const [],
-                skillPerformance: const {},
-                completedSessionIds: const [],
-                successfulMediumSessionCount: 0,
-                completedLevelIds: completed.toList(),
-              )
-            : stored.copyWith(completedLevelIds: completed.toList());
-        final decision = const AdaptiveAssessmentEngine().evaluate(
-          result,
-          historicalState: historical,
-        );
-        await adaptive.save(decision.updatedState);
+        final levelComplete =
+            result.levelComplete ??
+            (stored.latestSessionId == result.sessionId &&
+                    stored.hasProcessed(result.sessionId)
+                ? stored.latestLevelComplete
+                : null);
+        // Legacy session results did not persist eligibility. Only the
+        // matching latest adaptive record is a safe fallback; never recreate
+        // an assessment from answer evidence in the progression layer.
+        if (levelComplete == null) continue;
         await finish(
           levelId: result.levelId,
           sessionId: result.sessionId,
-          levelComplete: decision.levelComplete,
+          levelComplete: levelComplete,
         );
       }
     }

@@ -51,6 +51,16 @@ class FailingAdaptive extends MemoryAdaptiveProgressRepository {
   }
 }
 
+class CountingAdaptive extends MemoryAdaptiveProgressRepository {
+  int saves = 0;
+
+  @override
+  Future<void> save(AdaptiveProgressState state) async {
+    saves++;
+    await super.save(state);
+  }
+}
+
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
@@ -154,6 +164,92 @@ void main() {
       expect(b.progress.statusOf('level-02'), LevelProgressStatus.locked);
       expect(reload.canLaunch('level-02'), isTrue);
       expect(reload.canLaunch('unknown'), isFalse);
+    },
+  );
+
+  test('recovery consumes persisted eligibility and is idempotent', () async {
+    final results = LocalSessionResultPersistence();
+    final adaptive = CountingAdaptive();
+    final progression = LevelProgressionService(
+      childId: 'recovery',
+      repository: LocalLevelProgressRepository(),
+      allowUnscopedRecovery: true,
+    );
+    await progression.load();
+    await results.saveResult(
+      SessionResult(
+        sessionId: 'durable-completion',
+        levelId: 'level-01',
+        startedAt: DateTime.utc(2026),
+        completedAt: DateTime.utc(2026, 1, 1, 0, 1),
+        evidence: const [],
+        levelComplete: true,
+      ),
+    );
+
+    await progression.recover(adaptive, results: results);
+    expect(
+      progression.progress.statusOf('level-01'),
+      LevelProgressStatus.completed,
+    );
+    expect(
+      progression.progress.statusOf('level-02'),
+      LevelProgressStatus.available,
+    );
+    expect(adaptive.saves, 0);
+    final recovered = progression.progress;
+    await progression.recover(adaptive, results: results);
+    expect(identical(progression.progress, recovered), isTrue);
+    expect(progression.progress.processedSessionIds, {'durable-completion'});
+    expect(
+      progression.progress.statusOf('level-03'),
+      LevelProgressStatus.locked,
+    );
+    expect(adaptive.saves, 0);
+  });
+
+  test(
+    'legacy recovery uses matching persisted adaptive eligibility',
+    () async {
+      final results = LocalSessionResultPersistence();
+      final adaptive = CountingAdaptive();
+      await adaptive.save(
+        const AdaptiveProgressState(
+          levelId: 'level-01',
+          mastery: 75,
+          currentDifficulty: AdaptiveDifficulty.medium,
+          completedSessionCount: 2,
+          recentSessionScores: [75, 80],
+          masterySnapshots: [],
+          skillPerformance: {},
+          completedSessionIds: ['legacy-session'],
+          successfulMediumSessionCount: 1,
+          completedLevelIds: ['level-01'],
+          latestSessionId: 'legacy-session',
+          latestLevelComplete: true,
+        ),
+      );
+      await results.saveResult(
+        SessionResult(
+          sessionId: 'legacy-session',
+          levelId: 'level-01',
+          startedAt: DateTime.utc(2026),
+          completedAt: DateTime.utc(2026, 1, 1, 0, 1),
+          evidence: const [],
+        ),
+      );
+      final progression = LevelProgressionService(
+        childId: 'legacy-recovery',
+        repository: LocalLevelProgressRepository(),
+        allowUnscopedRecovery: true,
+      );
+      await progression.load();
+      await progression.recover(adaptive, results: results);
+      expect(
+        progression.progress.statusOf('level-02'),
+        LevelProgressStatus.available,
+      );
+      expect(adaptive.saves, 1);
     },
   );
 

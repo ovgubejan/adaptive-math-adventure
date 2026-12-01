@@ -270,18 +270,11 @@ class SessionController extends ChangeNotifier {
     _persistenceError = null;
     _assessmentError = null;
     _progressionError = null;
-    try {
-      await _persistence.saveResult(result);
-    } catch (error) {
-      _persistenceError = 'Session completed but could not be saved: $error';
-      notifyListeners();
-      return;
-    }
-
+    AdaptiveProgressState storedLevelState;
     try {
       final states = await _adaptiveProgressRepository.loadAll();
       final previous = states.where((state) => state.levelId == result.levelId);
-      final storedLevelState = previous.isEmpty
+      storedLevelState = previous.isEmpty
           ? AdaptiveProgressState.empty
           : previous.first;
       final completedLevelIds = {
@@ -308,6 +301,27 @@ class SessionController extends ChangeNotifier {
         historicalState: historical,
       );
       _assessmentDecision = decision;
+      final durableResult = result.copyWith(
+        levelComplete: decision.levelComplete,
+      );
+      _result = durableResult;
+    } catch (error) {
+      _assessmentError = 'Session assessment failed: $error';
+      notifyListeners();
+      return;
+    }
+
+    final durableResult = _result!;
+    final decision = _assessmentDecision!;
+    try {
+      await _persistence.saveResult(durableResult);
+    } catch (error) {
+      _persistenceError = 'Session completed but could not be saved: $error';
+      notifyListeners();
+      return;
+    }
+
+    try {
       if (!storedLevelState.hasProcessed(result.sessionId)) {
         await _adaptiveProgressRepository.save(decision.updatedState);
       }

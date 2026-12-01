@@ -37,6 +37,7 @@ void main() {
 
     expect(history.latestResult?.sessionId, result.sessionId);
     expect(history.latestResult?.correctCount, 1);
+    expect(history.latestResult?.levelComplete, isNull);
     expect(
       history.latestResult?.evidence.single.attempts.single.responseTime,
       const Duration(seconds: 2),
