@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'package:adaptive_math_adventure/progress/child_data_gate.dart';
 import 'dart:async';
 import 'package:flutter/material.dart';
@@ -14,6 +15,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:adaptive_math_adventure/family/data/key_value_store.dart';
 import 'package:adaptive_math_adventure/persistence/local_screen_time_repository.dart';
 import 'package:adaptive_math_adventure/screen_time/screen_time_controller.dart';
+import 'package:adaptive_math_adventure/screen_time/screen_time_lifecycle_observer.dart';
 
 void main() {
   test(
@@ -26,6 +28,7 @@ void main() {
         repository: repository,
         childId: 'one',
         clock: () => now,
+        parentAuthorizer: () async => true,
       );
       await child.initialize();
       child.setChildAreaActive(true);
@@ -33,7 +36,7 @@ void main() {
       now = now.add(const Duration(minutes: 15));
       expect(child.canStartSession, isFalse);
       await child.stopTracking();
-      await child.grantExtraTime(const Duration(minutes: 5));
+      expect(await child.grantExtraTime(const Duration(minutes: 5)), isTrue);
       expect(child.canStartSession, isTrue);
       await child.stopTracking();
       child.dispose();
@@ -53,6 +56,81 @@ void main() {
       expect(other.remainingTime, const Duration(minutes: 15));
       reloaded.dispose();
       other.dispose();
+    },
+  );
+
+  test('parent override is denied unless an authorizer approves', () async {
+    final repository = LocalScreenTimeRepository(
+      store: InMemoryKeyValueStore(),
+    );
+    final noAuthorizer = ScreenTimeController(
+      repository: repository,
+      childId: 'child',
+    );
+    await noAuthorizer.initialize();
+    expect(
+      await noAuthorizer.grantExtraTime(const Duration(minutes: 5)),
+      isFalse,
+    );
+    expect(noAuthorizer.dailyLimit, const Duration(minutes: 15));
+
+    var checks = 0;
+    final rejected = ScreenTimeController(
+      repository: repository,
+      childId: 'child',
+      parentAuthorizer: () async {
+        checks++;
+        return false;
+      },
+    );
+    await rejected.initialize();
+    expect(await rejected.grantExtraTime(const Duration(minutes: 5)), isFalse);
+    expect(checks, 1);
+    expect(rejected.dailyLimit, const Duration(minutes: 15));
+    noAuthorizer.dispose();
+    rejected.dispose();
+  });
+
+  test(
+    'legacy global screen time is read per child without data loss',
+    () async {
+      final date = DateTime(2026, 1, 2);
+      final legacy = <String, int>{
+        'one:2026-01-02': 300,
+        'extra:one:2026-01-02': 120,
+        'two:2026-01-02': 900,
+      };
+      final store = InMemoryKeyValueStore({
+        LocalScreenTimeRepository.storageKey: jsonEncode(legacy),
+      });
+      final repository = LocalScreenTimeRepository(store: store);
+      expect(
+        await repository.loadUsedTime('one', date),
+        const Duration(minutes: 5),
+      );
+      expect(
+        await repository.loadExtraTime('one', date),
+        const Duration(minutes: 2),
+      );
+      expect(
+        await repository.loadUsedTime('two', date),
+        const Duration(minutes: 15),
+      );
+
+      await repository.saveUsedTime('one', date, const Duration(minutes: 6));
+      final savedLegacy = await store.read(LocalScreenTimeRepository.storageKey);
+      expect(
+        jsonDecode(savedLegacy!),
+        legacy,
+      );
+      expect(
+        await repository.loadUsedTime('one', date),
+        const Duration(minutes: 6),
+      );
+      expect(
+        await repository.loadUsedTime('two', date),
+        const Duration(minutes: 15),
+      );
     },
   );
   testWidgets('locked child gets a fresh limit at local midnight', (
@@ -136,6 +214,93 @@ void main() {
     );
   });
 
+  testWidgets('paused lifecycle time is not charged', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final family = FamilyModule.local(
+      preferences: InMemoryKeyValueStore(),
+      secureStore: InMemoryKeyValueStore(),
+    );
+    await family.start();
+    await family.controller.completeSetup(
+      nickname: 'Test',
+      age: 7,
+      pin: '1234',
+    );
+    family.controller.enterChildMode();
+    var now = DateTime(2026, 1, 2, 10);
+    final screen = ScreenTimeController(
+      repository: LocalScreenTimeRepository(store: InMemoryKeyValueStore()),
+      childId: family.controller.profile!.childId,
+      clock: () => now,
+    );
+    await screen.initialize();
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          ...family.providers,
+          ChangeNotifierProvider<ScreenTimeController>.value(value: screen),
+        ],
+        child: const ScreenTimeLifecycleObserver(child: SizedBox.shrink()),
+      ),
+    );
+    await tester.pump();
+    expect(screen.state.isTracking, isTrue);
+
+    now = now.add(const Duration(seconds: 10));
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    await tester.pump();
+    expect(screen.state.usedToday, const Duration(seconds: 10));
+
+    now = now.add(const Duration(hours: 1));
+    await tester.pump(const Duration(seconds: 5));
+    expect(screen.state.usedToday, const Duration(seconds: 10));
+
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    expect(screen.state.isTracking, isTrue);
+    now = now.add(const Duration(seconds: 5));
+    await tester.pump(const Duration(seconds: 1));
+    expect(screen.state.usedToday, const Duration(seconds: 15));
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    screen.dispose();
+  });
+
+  testWidgets('repeated lock checks keep a single tracking transition', (
+    tester,
+  ) async {
+    var now = DateTime(2026, 1, 2, 10);
+    final screen = ScreenTimeController(
+      repository: LocalScreenTimeRepository(store: InMemoryKeyValueStore()),
+      childId: 'child',
+      clock: () => now,
+    );
+    await screen.initialize();
+    final transitions = <bool>[];
+    var previousTracking = false;
+    screen.addListener(() {
+      final isTracking = screen.state.isTracking;
+      if (isTracking != previousTracking) {
+        transitions.add(isTracking);
+        previousTracking = isTracking;
+      }
+    });
+    screen.setChildAreaActive(true);
+    now = now.add(const Duration(minutes: 15));
+    await tester.pump(const Duration(seconds: 1));
+    expect(screen.state.isTracking, isFalse);
+    for (var i = 0; i < 4; i++) {
+      screen.setChildAreaActive(true);
+      await tester.pump(const Duration(seconds: 1));
+    }
+    expect(screen.state.isTracking, isFalse);
+    expect(screen.state.usedToday, const Duration(minutes: 15));
+    expect(transitions, [true, false]);
+    screen.setChildAreaActive(false);
+    await tester.pump();
+    screen.dispose();
+  });
+
   testWidgets('child screen locks and parent can grant extra time', (
     tester,
   ) async {
@@ -158,6 +323,7 @@ void main() {
       repository: repo,
       childId: family.controller.profile!.childId,
       clock: () => now,
+      parentAuthorizer: () async => family.controller.isParentUnlocked,
     );
     await screen.initialize();
     final results = LocalSessionResultPersistence();

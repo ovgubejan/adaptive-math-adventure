@@ -73,6 +73,9 @@ class _FamilyRuntimeState extends State<_FamilyRuntime> {
         gate: context.read<ChildDataGate>(),
       ),
       childId: id,
+      parentAuthorizer: () async =>
+          widget.family.controller.isParentUnlocked &&
+          widget.family.controller.profile?.childId == id,
     );
     _ready = _load(_progression, _adaptive, _results, _history, _screenTime);
   }

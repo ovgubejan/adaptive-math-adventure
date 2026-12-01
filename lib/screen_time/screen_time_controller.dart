@@ -6,8 +6,11 @@ import '../domain/screen_time_policy.dart';
 import '../domain/screen_time_state.dart';
 import '../persistence/screen_time_repository.dart';
 
+typedef ParentAuthorizer = Future<bool> Function();
+
 class ScreenTimeController extends ChangeNotifier {
   final ScreenTimeRepository _repository;
+  final ParentAuthorizer? _parentAuthorizer;
   final String childId;
   final DateTime Function() _clock;
 
@@ -22,12 +25,19 @@ class ScreenTimeController extends ChangeNotifier {
   bool _isInitialized = false;
   bool _isChildAreaActive = false;
 
-  ScreenTimeController({
+  factory ScreenTimeController({
     required ScreenTimeRepository repository,
-    required this.childId,
+    required String childId,
     DateTime Function()? clock,
-  }) : _repository = repository,
-       _clock = clock ?? DateTime.now;
+    ParentAuthorizer? parentAuthorizer,
+  }) => ScreenTimeController._(repository, childId, clock, parentAuthorizer);
+
+  ScreenTimeController._(
+    this._repository,
+    this.childId,
+    DateTime Function()? clock,
+    this._parentAuthorizer,
+  ) : _clock = clock ?? DateTime.now;
 
   ScreenTimeState get state =>
       ScreenTimeState(usedToday: _currentUsedTime, isTracking: _isTracking);
@@ -161,14 +171,22 @@ class ScreenTimeController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> grantExtraTime(Duration amount) async {
-    if (amount <= Duration.zero) return;
+  Future<bool> grantExtraTime(Duration amount) async {
+    if (amount <= Duration.zero) return false;
+    final authorize = _parentAuthorizer;
+    if (authorize == null) return false;
+    try {
+      if (!await authorize()) return false;
+    } catch (_) {
+      return false;
+    }
     await _syncDay();
     final updated = _extraToday + amount;
     await _repository.saveExtraTime(childId, _clock(), updated);
     _extraToday = updated;
     notifyListeners();
     if (_isChildAreaActive) await startTracking();
+    return true;
   }
 
   @override
