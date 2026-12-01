@@ -57,15 +57,15 @@ void main() {
         'schemaVersion': 99,
         'nickname': 'Ali',
         'age': 6,
+        'avatar': 'avatar_2',
         'createdAt': '2026-11-14T09:00:00.000Z',
         'updatedAt': '2026-11-14T09:00:00.000Z',
         'serverId': 'abc-123',
-        'avatar': {'color': 'blue'},
       });
       expect(profile, isNotNull);
       final rewritten = profile!.copyWith(age: 7).toJson();
       expect(rewritten['serverId'], 'abc-123');
-      expect(rewritten['avatar'], {'color': 'blue'});
+      expect(rewritten['avatar'], 'avatar_2');
       expect(rewritten['age'], 7);
 
       final consent = ConsentRecord.tryFromJson({

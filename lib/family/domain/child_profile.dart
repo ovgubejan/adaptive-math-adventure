@@ -1,11 +1,13 @@
 import '../family_config.dart';
 
-/// Çocuğun yerel profili. Bilinçli olarak yalnızca takma ad ve yaş tutar;
-/// gerçek ad, doğum tarihi, e-posta, fotoğraf veya konum tutulmaz.
+/// Yerel çocuk profili; yalnızca ilişkilendirme, takma ad, yaş, avatar ve
+/// oluşturulma bilgilerini saklar. Gerçek ad, fotoğraf veya konum tutulmaz.
 class ChildProfile {
   final String childId;
+  final String parentId;
   final String nickname;
   final int age;
+  final String avatar;
   final DateTime createdAt;
   final DateTime updatedAt;
 
@@ -15,18 +17,25 @@ class ChildProfile {
 
   const ChildProfile({
     this.childId = '',
+    this.parentId = '',
     required this.nickname,
     required this.age,
+    this.avatar = defaultAvatar,
     required this.createdAt,
     required this.updatedAt,
     this.extra = const {},
   });
 
+  static const defaultAvatar = 'avatar_1';
+  static const avatarIds = ['avatar_1', 'avatar_2', 'avatar_3', 'avatar_4'];
+
   static const _knownKeys = {
     'schemaVersion',
     'childId',
+    'parentId',
     'nickname',
     'age',
+    'avatar',
     'createdAt',
     'updatedAt',
   };
@@ -51,13 +60,17 @@ class ChildProfile {
 
   ChildProfile copyWith({
     String? childId,
+    String? parentId,
     String? nickname,
     int? age,
+    String? avatar,
     DateTime? updatedAt,
   }) => ChildProfile(
     childId: childId ?? this.childId,
+    parentId: parentId ?? this.parentId,
     nickname: nickname ?? this.nickname,
     age: age ?? this.age,
+    avatar: avatar ?? this.avatar,
     createdAt: createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
     extra: extra,
@@ -67,8 +80,10 @@ class ChildProfile {
     ...extra,
     'schemaVersion': FamilyConfig.schemaVersion,
     'childId': childId,
+    'parentId': parentId,
     'nickname': nickname,
     'age': age,
+    'avatar': avatar,
     'createdAt': createdAt.toIso8601String(),
     'updatedAt': updatedAt.toIso8601String(),
   };
@@ -84,8 +99,12 @@ class ChildProfile {
     final createdAt = _parseDate(json['createdAt']);
     return ChildProfile(
       childId: json['childId'] is String ? json['childId'] as String : '',
+      parentId: json['parentId'] is String ? json['parentId'] as String : '',
       nickname: nickname,
       age: age,
+      avatar: json['avatar'] is String && avatarIds.contains(json['avatar'])
+          ? json['avatar'] as String
+          : defaultAvatar,
       createdAt: createdAt,
       updatedAt: _parseDate(json['updatedAt'], fallback: createdAt),
       extra: {

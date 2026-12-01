@@ -11,6 +11,7 @@ import '../domain/child_profile.dart';
 import '../domain/consent_record.dart';
 import '../domain/trash_entry.dart';
 import '../family_config.dart';
+import 'active_child_provider.dart';
 
 /// Uygulamanın o an kimin elinde olduğu. Uygulama her açıldığında [none]
 /// ile başlar ve rol seçimi ekranı gösterilir.
@@ -43,7 +44,7 @@ typedef DeviceWipe = Future<void> Function({required bool keepTrash});
 
 /// Ebeveyn modülünün tek durum sahibi: kurulum, rıza, PIN, rol ve silme
 /// işlemleri buradan geçer. Ekranlar depolara doğrudan dokunmaz.
-class FamilyController extends ChangeNotifier {
+class FamilyController extends ChangeNotifier implements ActiveChildProvider {
   final ChildProfileRepository _profiles;
   final ConsentRepository _consents;
   final ParentPinRepository _pins;
@@ -76,6 +77,7 @@ class FamilyController extends ChangeNotifier {
   bool _isLoaded = false;
   String? _loadError;
   ChildProfile? _profile;
+  List<ChildProfile> _profilesList = const [];
   ConsentRecord? _consent;
   bool _hasPin = false;
   FamilyRole _role = FamilyRole.none;
@@ -84,6 +86,9 @@ class FamilyController extends ChangeNotifier {
   bool get isLoaded => _isLoaded;
   String? get loadError => _loadError;
   ChildProfile? get profile => _profile;
+  List<ChildProfile> get profiles => List.unmodifiable(_profilesList);
+  @override
+  String? get activeChildId => _profile?.childId;
   ConsentRecord? get consent => _consent;
   FamilyRole get role => _role;
   List<TrashEntry> get trashEntries => List.unmodifiable(_trashEntries);
@@ -114,20 +119,9 @@ class FamilyController extends ChangeNotifier {
     notifyListeners();
   }
 
-  String _newChildId() {
-    final random = Random.secure();
-    return List.generate(
-      16,
-      (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
-    ).join();
-  }
-
   Future<void> _readState() async {
+    _profilesList = await _profiles.loadAll();
     _profile = await _profiles.load();
-    if (_profile != null && _profile!.childId.isEmpty) {
-      _profile = _profile!.copyWith(childId: _newChildId());
-      await _profiles.save(_profile!);
-    }
     _consent = await _consents.load();
     _hasPin = await _pins.hasPin();
     _trashEntries = await _trash.loadAll();
@@ -192,11 +186,15 @@ class FamilyController extends ChangeNotifier {
     await _consents.save(
       ConsentRecord(textVersion: consentTextVersion, grantedAt: now),
     );
-    await _profiles.save(
+    final existing = await _profiles.load();
+    await _profiles.saveProfile(
       ChildProfile(
+        childId: existing?.childId ?? '',
+        parentId: existing?.parentId ?? '',
         nickname: nickname.trim(),
         age: age,
-        createdAt: now,
+        avatar: existing?.avatar ?? ChildProfile.defaultAvatar,
+        createdAt: existing?.createdAt ?? now,
         updatedAt: now,
       ),
     );
@@ -283,15 +281,59 @@ class FamilyController extends ChangeNotifier {
     if (nicknameError != null) throw ArgumentError(nicknameError);
     final ageError = ChildProfile.validateAge(age);
     if (ageError != null) throw ArgumentError(ageError);
-    await _profiles.save(
+    _profile = await _profiles.saveProfile(
       current.copyWith(
         nickname: nickname.trim(),
         age: age,
         updatedAt: _clock(),
       ),
     );
-    _profile = await _profiles.load();
+    _profilesList = await _profiles.loadAll();
     notifyListeners();
+  }
+
+  Future<ChildProfile> createChildProfile({
+    required String nickname,
+    required int age,
+    String avatar = ChildProfile.defaultAvatar,
+  }) async {
+    if (!isParentUnlocked) {
+      throw StateError('Parent authentication is required.');
+    }
+    final nicknameError = ChildProfile.validateNickname(nickname);
+    if (nicknameError != null) throw ArgumentError(nicknameError);
+    final ageError = ChildProfile.validateAge(age);
+    if (ageError != null) throw ArgumentError(ageError);
+    if (!ChildProfile.avatarIds.contains(avatar)) {
+      throw ArgumentError.value(avatar, 'avatar', 'Unknown avatar.');
+    }
+    final now = _clock();
+    final created = await _profiles.saveProfile(
+      ChildProfile(
+        parentId: _profile?.parentId ?? '',
+        nickname: nickname.trim(),
+        age: age,
+        avatar: avatar,
+        createdAt: now,
+        updatedAt: now,
+      ),
+    );
+    _profilesList = await _profiles.loadAll();
+    notifyListeners();
+    return created;
+  }
+
+  /// Changes the active child only from the PIN-protected parent area.
+  /// Unknown IDs are rejected without changing the current profile.
+  Future<bool> selectChildProfile(String childId) async {
+    if (!isParentUnlocked || childId.isEmpty) return false;
+    if (!await _profiles.setActiveChildId(childId)) return false;
+    final profile = await _profiles.loadById(childId);
+    if (profile == null) return false;
+    _profile = profile;
+    _profilesList = await _profiles.loadAll();
+    notifyListeners();
+    return true;
   }
 
   // ---------------------------------------------------------------------

@@ -24,7 +24,12 @@ Future<void> main() async {
     preferences: store,
     dataGate: gate,
     childDataModules: [
-      ActiveChildDataModule(store, () => family.controller.profile?.childId),
+      ActiveChildDataModule(
+        store,
+        () => family.controller.activeChildId,
+        childIds: () =>
+            family.controller.profiles.map((profile) => profile.childId),
+      ),
     ],
   );
   await family.start();
@@ -57,6 +62,18 @@ class _FamilyRuntimeState extends State<_FamilyRuntime> {
   late Future<void> _ready;
 
   void _bind(String id) {
+    if (_id != null) {
+      final previousScreenTime = _screenTime;
+      final previousHistory = _history;
+      final previousProgression = _progression;
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        previousScreenTime.setChildAreaActive(false);
+        await previousScreenTime.stopTracking();
+        previousScreenTime.dispose();
+        previousHistory.dispose();
+        previousProgression.dispose();
+      });
+    }
     _id = id;
     _generation = context.read<ChildDataGate>().generation;
     _results = LocalSessionResultPersistence(childId: id);
@@ -102,7 +119,7 @@ class _FamilyRuntimeState extends State<_FamilyRuntime> {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: widget.family.controller,
     builder: (context, _) {
-      final id = widget.family.controller.profile?.childId ?? 'no-profile';
+      final id = widget.family.controller.activeChildId ?? 'no-profile';
       if (_id != id ||
           _generation != context.read<ChildDataGate>().generation) {
         _bind(id);

@@ -4,6 +4,7 @@ import 'package:provider/single_child_widget.dart';
 import '../progress/child_data_gate.dart';
 
 import 'application/family_controller.dart';
+import 'application/active_child_provider.dart';
 import 'data/child_data_module.dart';
 import 'data/key_value_store.dart';
 import 'data/local_family_repositories.dart';
@@ -99,6 +100,7 @@ class FamilyModule {
   /// oluÅŸturur ve kayÄ±tlÄ± durumu yÃ¼klemeye baÅŸlar.
   List<SingleChildWidget> get providers => [
     ChangeNotifierProvider<FamilyController>.value(value: controller),
+    ListenableProvider<ActiveChildProvider>.value(value: controller),
     Provider<FamilyNavigation>.value(value: navigation),
   ];
 

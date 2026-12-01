@@ -13,6 +13,16 @@ abstract interface class ChildProfileRepository {
   /// Kayıt yoksa veya okunamayacak kadar bozuksa `null`.
   Future<ChildProfile?> load();
 
+  Future<List<ChildProfile>> loadAll();
+
+  Future<ChildProfile?> loadById(String childId);
+
+  Future<String?> loadActiveChildId();
+
+  Future<bool> setActiveChildId(String childId);
+
+  Future<ChildProfile> saveProfile(ChildProfile profile);
+
   Future<void> save(ChildProfile profile);
 
   Future<void> delete();

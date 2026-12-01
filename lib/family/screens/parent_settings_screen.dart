@@ -83,6 +83,36 @@ class ParentSettingsScreen extends StatelessWidget {
                 child: const Text('Düzenle'),
               ),
             ),
+            const Divider(height: 24),
+            const Text('Bu cihazdaki çocuk profilleri'),
+            for (final child in controller.profiles)
+              ListTile(
+                key: ValueKey('child-profile-${child.childId}'),
+                contentPadding: EdgeInsets.zero,
+                leading: CircleAvatar(child: Icon(_avatarIcon(child.avatar))),
+                title: Text(child.nickname),
+                subtitle: Text('${child.age} yaş'),
+                trailing: child.childId == controller.activeChildId
+                    ? const Chip(label: Text('Etkin'))
+                    : TextButton(
+                        key: ValueKey('profile-select-${child.childId}'),
+                        onPressed: () =>
+                            controller.selectChildProfile(child.childId),
+                        child: const Text('Seç'),
+                      ),
+              ),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                key: const ValueKey('settings-add-child-profile'),
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => const _AddChildProfileDialog(),
+                ),
+                icon: const Icon(Icons.person_add_alt_1),
+                label: const Text('Çocuk profili ekle'),
+              ),
+            ),
           ],
         ),
         FamilyCard(
@@ -164,6 +194,123 @@ class ParentSettingsScreen extends StatelessWidget {
       ],
     );
   }
+}
+
+IconData _avatarIcon(String avatar) => switch (avatar) {
+  'avatar_2' => Icons.pets,
+  'avatar_3' => Icons.star,
+  'avatar_4' => Icons.rocket_launch,
+  _ => Icons.face,
+};
+
+class _AddChildProfileDialog extends StatefulWidget {
+  const _AddChildProfileDialog();
+
+  @override
+  State<_AddChildProfileDialog> createState() => _AddChildProfileDialogState();
+}
+
+class _AddChildProfileDialogState extends State<_AddChildProfileDialog> {
+  final _nicknameController = TextEditingController();
+  int? _age;
+  String _avatar = ChildProfile.defaultAvatar;
+  String? _error;
+  bool _saving = false;
+
+  @override
+  void dispose() {
+    _nicknameController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final error =
+        ChildProfile.validateNickname(_nicknameController.text) ??
+        ChildProfile.validateAge(_age);
+    if (error != null) {
+      setState(() => _error = error);
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await context.read<FamilyController>().createChildProfile(
+        nickname: _nicknameController.text,
+        age: _age!,
+        avatar: _avatar,
+      );
+      if (mounted) Navigator.of(context).pop();
+    } catch (error) {
+      if (!mounted) return;
+      setState(() {
+        _saving = false;
+        _error = 'Kaydedilemedi: $error';
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Çocuk profili ekle'),
+    content: SizedBox(
+      width: 360,
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextField(
+              key: const ValueKey('new-profile-nickname'),
+              controller: _nicknameController,
+              maxLength: FamilyConfig.maxNicknameLength,
+              decoration: const InputDecoration(
+                labelText: 'Takma ad',
+                border: OutlineInputBorder(),
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text('Yaş'),
+            const SizedBox(height: 8),
+            AgeSelector(
+              selected: _age,
+              onSelected: (age) => setState(() => _age = age),
+            ),
+            const SizedBox(height: 12),
+            const Text('Avatar'),
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final avatar in ChildProfile.avatarIds)
+                  ChoiceChip(
+                    key: ValueKey('new-profile-$avatar'),
+                    label: Icon(_avatarIcon(avatar)),
+                    selected: _avatar == avatar,
+                    onSelected: _saving
+                        ? null
+                        : (_) => setState(() => _avatar = avatar),
+                  ),
+              ],
+            ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text(_error!, style: TextStyle(color: Palette().redPen)),
+              ),
+          ],
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: _saving ? null : () => Navigator.of(context).pop(),
+        child: const Text('Vazgeç'),
+      ),
+      FilledButton(
+        key: const ValueKey('new-profile-save'),
+        onPressed: _saving ? null : _save,
+        child: const Text('Kaydet'),
+      ),
+    ],
+  );
 }
 
 class _EditProfileDialog extends StatefulWidget {

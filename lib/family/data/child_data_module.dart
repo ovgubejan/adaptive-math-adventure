@@ -139,15 +139,24 @@ class ChildDataRegistry {
 class ActiveChildDataModule implements ChildDataModule {
   final KeyValueStore store;
   final String? Function() childId;
-  ActiveChildDataModule(this.store, this.childId);
+  final Iterable<String> Function()? childIds;
+  ActiveChildDataModule(this.store, this.childId, {this.childIds});
   @override
   String get id => 'childScopedProgress';
   @override
   String get displayName => 'Child learning progress';
   @override
   Set<String> get ownedStorageKeys {
+    final ids = childIds?.call() ?? [?childId()];
+    return {for (final id in ids.where((id) => id.isNotEmpty)) ..._keysFor(id)};
+  }
+
+  Set<String> get _activeStorageKeys {
     final id = childId();
-    if (id == null || id.isEmpty) return {};
+    return id == null || id.isEmpty ? {} : _keysFor(id);
+  }
+
+  Set<String> _keysFor(String id) {
     final encoded = base64Url.encode(utf8.encode(id));
     return {
       'adaptiveMathAdventure.sessionResults.v1.$encoded',
@@ -160,7 +169,7 @@ class ActiveChildDataModule implements ChildDataModule {
   StorageKeysDataModule get _module => StorageKeysDataModule(
     id: id,
     displayName: displayName,
-    keys: ownedStorageKeys,
+    keys: _activeStorageKeys,
     store: store,
   );
   @override
@@ -179,7 +188,7 @@ class ActiveChildDataModule implements ChildDataModule {
     for (final entry in decoded.entries) {
       if (entry.key is! String || entry.value is! String) continue;
       final source = entry.key as String;
-      for (final target in ownedStorageKeys) {
+      for (final target in _activeStorageKeys) {
         final prefix = target.substring(0, target.lastIndexOf('.') + 1);
         if (source.startsWith(prefix)) {
           await store.write(target, entry.value as String);

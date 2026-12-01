@@ -41,6 +41,33 @@ void runChildProfileRepositoryContract(
       expect(loaded?.createdAt, profile.createdAt);
     });
 
+    test(
+      'child profiles get unique IDs and persist active selection',
+      () async {
+        final repository = create();
+        final first = await repository.saveProfile(profile);
+        final second = await repository.saveProfile(
+          profile.copyWith(childId: '', avatar: 'avatar_2'),
+        );
+        expect(first.childId, isNotEmpty);
+        expect(second.childId, isNotEmpty);
+        expect(second.childId, isNot(first.childId));
+        expect(second.nickname, first.nickname);
+        expect(second.parentId, first.parentId);
+        expect((await repository.loadAll()).map((item) => item.childId), [
+          first.childId,
+          second.childId,
+        ]);
+
+        expect(await repository.setActiveChildId('missing-profile'), isFalse);
+        expect(await repository.loadActiveChildId(), first.childId);
+        expect(await repository.setActiveChildId(second.childId), isTrue);
+        final reopened = create();
+        expect(await reopened.loadActiveChildId(), second.childId);
+        expect((await reopened.load())?.childId, second.childId);
+      },
+    );
+
     test('kaydetmek öncekinin üzerine yazar', () async {
       await create().save(profile);
       await create().save(profile.copyWith(nickname: 'Ayşe', age: 7));
