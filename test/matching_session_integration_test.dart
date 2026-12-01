@@ -105,4 +105,92 @@ void main() {
       controller.dispose();
     },
   );
+
+  testWidgets('incorrect Match Pairs answer is recorded in the session', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final progression = LevelProgressionService(
+      childId: 'incorrect-match',
+      repository: LocalLevelProgressRepository(),
+    );
+    await progression.load();
+    await progression.finish(
+      levelId: 'level-01',
+      sessionId: 'qualifying',
+      levelComplete: true,
+    );
+    final level = LevelCatalog.byId('level-02')!;
+    final bank = QuestionRepository().questionsFor(level);
+    final planner = AdaptiveSessionPlanner();
+    final plan =
+        List.generate(
+          50,
+          (seed) => planner.plan(
+            level: level,
+            questionBank: bank,
+            previousMastery: 0,
+            recommendedDifficulty: AdaptiveDifficulty.easy,
+            focusSkill: null,
+            recentQuestionIds: const [],
+            randomSeed: seed,
+          ),
+        ).firstWhere(
+          (candidate) => candidate.questions.any(
+            (q) => q.activityType == ActivityType.matching,
+          ),
+        );
+    final matchingQuestion = plan.questions.firstWhere(
+      (q) => q.activityType == ActivityType.matching,
+    );
+    final controller = SessionController(
+      questionRepository: QuestionRepository(),
+      persistence: LocalSessionResultPersistence(),
+      progression: progression,
+    );
+    await controller.startPlannedSession(level.id, plan.questions);
+
+    while (controller.status == SessionStatus.active) {
+      final question = controller.currentQuestion!;
+      if (question.id == matchingQuestion.id) {
+        await tester.pumpWidget(
+          MaterialApp(
+            home: Scaffold(
+              body: SingleChildScrollView(
+                child: ActivityRenderer(
+                  question: question,
+                  theme: CountingTheme.themes.first,
+                  onAnswer: controller.submitAnswer,
+                ),
+              ),
+            ),
+          ),
+        );
+        for (final pair in const [
+          ['number_2', 'bananas_3'],
+          ['number_3', 'apples_2'],
+        ]) {
+          await tester.tap(find.byKey(ValueKey('matching-left-${pair[0]}')));
+          await tester.pump();
+          await tester.tap(find.byKey(ValueKey('matching-right-${pair[1]}')));
+          await tester.pump();
+        }
+        await tester.tap(find.byKey(const ValueKey('matching-submit')));
+        await tester.pump();
+        expect(controller.lastAnswerCorrect, isFalse);
+      } else {
+        controller.submitAnswer(question.correctAnswer);
+      }
+      await controller.advance();
+    }
+
+    final result = controller.result!;
+    expect(result.correctCount, 4);
+    final submittedEvidence = result.evidence.singleWhere(
+      (item) => item.questionId == matchingQuestion.id,
+    );
+    expect(submittedEvidence.attempts.single.isCorrect, isFalse);
+    await tester.pumpWidget(const SizedBox.shrink());
+    controller.dispose();
+  });
 }
